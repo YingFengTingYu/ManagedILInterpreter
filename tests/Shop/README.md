@@ -20,6 +20,18 @@ dotnet artifacts/shop-check/managed/ShopHost.dll artifacts/shop-check/packages/I
 
 The guest asks stock IronPython for the Python-visible members of CLR `System.Int32` through `IPythonMembersList.GetMemberNames` and checks for `__add__` and `bit_length`. Each invocation creates its own engine and language context. The repeat therefore measures the interpreter's warm state with a new binder. The final invocation follows disposal and creates a new session over the same immutable package. Timing starts before `InvokeStatic` and includes method preparation. Reading package files and opening a session occur outside the timer. `LastInstructionCount` includes interpreter budget ticks for library operations. The instruction limit is 100,000,000, the time limit is 180 seconds and the call-depth limit is 256 throughout. A separate guest checks assignability for every reflected `Int32` interface and compares the entire sorted member list with the desktop CLR output. [Timed guest](../../examples/Shop/IronPython/MemberProbe.cs) · [Timer](../../examples/Shop/Host/Program.cs) · [Member list comparison](MemberNames/Rules.cs)
 
+### Before and after
+
+These are single observations from the Windows x64 managed player, with profiling disabled and the guest, runtime DLLs and limits held constant. Each run invokes three phases in one process. Times are elapsed seconds. Counts on failed calls show where the VM stopped. They give a lower bound on the work needed to return a member list.
+
+| Phase | Baseline ticks | Baseline seconds and outcome | Optimized ticks | Optimized seconds and outcome |
+| --- | ---: | --- | ---: | --- |
+| First call | 100,000,002 | 154.251, instruction limit | 60,167,309 | 123.220, passed |
+| Repeat in same session | 84,190,720 | 180.001, time limit | 59,874,852 | 142.078, passed |
+| Dispose and open a fresh session | 59,281,967 | 180.068, time limit | 60,167,309 | 172.281, passed |
+
+The host reads the counter after the call returns or unwinds. A failed call can therefore show a few ticks beyond the point where the limit triggered. All three optimized calls finished, with the same count for both newly opened sessions. Elapsed time varied substantially, even for those two calls with identical counts.
+
 ### Where the budget went
 
 An independent Windows x64 baseline sampled 381 guest stacks at intervals of 262,144 ticks. 136 contained the DLR's `ActionBinder.GetExtensionOperator`, and 119 contained IronPython's `OperatorMapping.GetOperatorMapping`. A second diagnostic build timed those two IL method bodies with a stopwatch and recorded the change in the VM counter on entry and exit. That first enumeration reached its time limit after 98,764,032 ticks.
@@ -48,3 +60,5 @@ The shared input produced `34/1/1|42/0/2` for C#, F#, VB.NET, GSharp and IronPyt
 | Browser NativeAOT-LLVM in Chrome | Passed | Untested | Untested |
 
 Windows used SDK 11.0.100 and .NET 10.0.15. Each native executable reported its expected architecture and `IsDynamicCodeSupported == false`. The browser player used Bootsharp 0.9.0, the .NET 10 Emscripten workload and headless Chrome 158. The player links the workload compression libraries for zipped guests and compressed framework metadata. It enables globalization because IronPython requests the English culture during initialization. The native builds emitted analysis warnings for Mono.Cecil and System.Formats.Nrbf. The browser compiler also warned about `JsGlobalization.GetLocaleInfo`. The browser verification exercises the shop's culture usage only. [Browser build](Browser/ShopBrowser.csproj) · [Browser test](Browser/verify.ps1)
+
+The default command also passed from a fresh clone. The existing managed smoke test passed with the local package, including overload selection, private dependencies, isolated statics, budget enforcement and disposal. The full 66-name comparison ran on the managed and Windows x64 NativeAOT hosts. In particular, reflected formatting interfaces recognized `Int32` as an implementation, which lets stock IronPython apply its visibility rules to `ToString` and `TryFormat`. The x86 and browser runs covered the scopes in the table.
