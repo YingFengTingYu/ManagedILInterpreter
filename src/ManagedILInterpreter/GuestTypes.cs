@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Mono.Cecil;
@@ -136,6 +137,9 @@ namespace ManagedILInterpreter
             }
         }
 
+        private sealed record NamedTypeKey(string Scope, string Name, string Value);
+        private static readonly ConditionalWeakTable<TypeReference, NamedTypeKey> namedTypeKeys = new();
+
         internal static string TypeKey(TypeReference type)
         {
             if (type is FunctionPointerType pointer)
@@ -177,7 +181,17 @@ namespace ManagedILInterpreter
                 // Private definitions (including <Module>) may be repeated in different modules.
                 return identity + "\0" + module.Name + ":" + type.FullName;
             }
-            return (PackageAssemblies.IsFramework(scope) ? ManagedBcl.FrameworkScopeKey(type, scope) : identity) + ":" + type.FullName;
+            string prefix = PackageAssemblies.IsFramework(scope) ? ManagedBcl.FrameworkScopeKey(type, scope) : identity;
+            string name = type.FullName;
+            if (type.MetadataToken.RID == 0 || type is TypeSpecification) return prefix + ":" + name;
+
+            // Cache only the final composition. Recheck the scope and name so load contexts and
+            // mutable metadata keep their normal identity, and let unloaded metadata be collected.
+            if (namedTypeKeys.TryGetValue(type, out var cached) && cached.Scope == prefix && cached.Name == name)
+                return cached.Value;
+            string key = prefix + ":" + name;
+            namedTypeKeys.AddOrUpdate(type, new(prefix, name, key));
+            return key;
         }
 
         private static TypeReference OpenInstance(TypeDefinition definition)
