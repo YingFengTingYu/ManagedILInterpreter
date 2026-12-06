@@ -41,6 +41,18 @@ Include private dependencies in the same dictionary, keyed by package-relative p
 
 `InvokeStatic` accepts public static, non-generic methods. Arguments and results can be strings, booleans, signed or unsigned 8-, 16-, 32- or 64-bit integers, `float`, or `double`. A `void` method returns `null`. The default budget per outermost call is one million instructions, one second and a maximum call depth of 256. Pass an `IlLimits` to `Load` to change it.
 
+## Choose a guest language
+
+The [shop example](examples/Shop/README.md) runs the same catalog, orders and refunds through five independently built rule DLLs. Each row ships its entry DLL and `ShopContracts.dll`. The JSON catalog is input to the host.
+
+| Language | Build toolchain | Additional guest files | When to use this layout |
+| --- | --- | --- | --- |
+| C# | .NET SDK, C# compiler | None | Share DTOs and implement rules with ordinary .NET collections. |
+| F# | .NET SDK, F# compiler | Matching `FSharp.Core.dll` | Represent the transaction outcomes as a discriminated union and match each case. |
+| VB.NET | .NET SDK, VB compiler | None for this example | Integrate a VB rules module using `Select Case` and strict typing. |
+| GSharp | .NET 11 SDK on Windows x64, Gsharp.NET.Sdk 0.6.46 | `Gsharp.Runtime.Values.dll` | Use a GSharp slice for price tiers and build a real `.gsproj`. |
+| IronPython | .NET SDK, IronPython 3.4.2, DLR 1.3.5 | Python package tree, IronPython and DLR DLLs, Mono.Unix and the supported expressions DLL | Let players replace rules by editing individual Python modules. |
+
 ## Build the package
 
 From the repository root, using a .NET SDK with C# 14 and .NET 10 targeting support:
