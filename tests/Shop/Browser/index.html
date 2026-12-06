@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shop rules on WebAssembly</title>
+<pre id="results"></pre>
+<script type="module">
+const results = document.getElementById("results");
+try {
+    const { default: runtime, ShopBrowser } = await import("./runtime/index.mjs");
+    await runtime.boot(new URL("./wasm", location.href).href);
+    const catalog = await (await fetch("catalog.json")).text();
+    let passed = true;
+    for (const [language, entry] of Object.entries({
+        CSharp: "CSharpShop", FSharp: "FSharpShop", VisualBasic: "VisualBasicShop",
+        GSharp: "GSharpShop", IronPython: "PythonShop"
+    })) {
+        let receipt;
+        try {
+            const bytes = await (await fetch(language + ".zip")).arrayBuffer();
+            receipt = ShopBrowser.run(new Uint8Array(bytes), entry + ".dll", catalog);
+        } catch (error) {
+            receipt = String(error);
+        }
+        const line = language + " " + receipt;
+        results.textContent += line + "\n";
+        if (receipt !== "34/1/1|42/0/2") passed = false;
+        await fetch("/progress", { method: "POST", body: line }).catch(() => {});
+    }
+    results.dataset.status = passed ? "passed" : "failed";
+} catch (error) {
+    results.textContent += String(error);
+    results.dataset.status = "failed";
+}
+await fetch("/result", { method: "POST", body: results.dataset.status + "\n" + results.textContent }).catch(() => {});
+</script>
