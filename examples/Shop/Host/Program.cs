@@ -54,6 +54,7 @@ try
     {
         "run" => Run(guest, input),
         "save" => guest.InvokeStatic("Shop.Saves", "Inspect", typeof(string), [typeof(string)], input),
+        "catalog" => guest.InvokeStatic("Shop.Saves", "InspectCatalog", typeof(string), [typeof(string)], input),
         _ => throw new ArgumentException("Unknown operation.")
     };
     Console.WriteLine(result);

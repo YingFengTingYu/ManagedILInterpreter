@@ -25,6 +25,12 @@ namespace ManagedILInterpreter
             {
                 return false;
             }
+            if (method.Name == "get_Path" && target is JsonException error && JsonContract(method.DeclaringType, JsonExceptionName) &&
+                method.HasThis && !method.HasParameters && CapabilityType(method.ReturnType, "System.String"))
+            {
+                result = error.Path;
+                return true;
+            }
 
             if (JsonContract(method.DeclaringType, JsonOptionsName) && method.HasThis &&
                 method.CallingConvention == MethodCallingConvention.Default && method is not MethodSpecification &&
@@ -54,13 +60,24 @@ namespace ManagedILInterpreter
                 !JsonContract(method.DeclaringType, JsonSerializerName) || generic.ElementMethod.GenericParameters.Count != 1 ||
                 method.CallingConvention is not (MethodCallingConvention.Default or MethodCallingConvention.Generic) ||
                 method.Parameters is not [{ ParameterType: var valueType }, { ParameterType: var optionsType }] ||
-                (valueType is not GenericParameter { Type: GenericParameterType.Method, Position: 0 } && !Matches(valueType, element)) ||
                 !JsonContract(optionsType, JsonOptionsName) ||
                 args[1] is not (null or GuestJsonOptions))
             {
                 return false;
             }
 
+            var settings = args[1] as GuestJsonOptions;
+            if (method.Name == "Deserialize" && CapabilityType(valueType, "System.String") &&
+                (method.ReturnType is GenericParameter { Type: GenericParameterType.Method, Position: 0 } || Matches(method.ReturnType, element)))
+            {
+                var json = (string?)args[0] ?? throw new ArgumentNullException("json");
+                if (settings != null) settings.ReadOnly = true;
+                vm.ChargeBlock(Encoding.UTF8.GetByteCount(json));
+                using var document = JsonDocument.Parse(json);
+                result = new GuestJsonReader(vm, settings).Read(document.RootElement, vm.ResolveType(element, generics), "$");
+                return true;
+            }
+            if (valueType is not GenericParameter { Type: GenericParameterType.Method, Position: 0 } && !Matches(valueType, element)) return false;
             bool stringOutput = method.Name == "Serialize" && CapabilityType(method.ReturnType, "System.String");
             bool byteOutput = method.Name == "SerializeToUtf8Bytes" &&
                 method.ReturnType is ArrayType { IsVector: true, ElementType: var item } && CapabilityType(item, "System.Byte");
@@ -69,7 +86,6 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            var settings = args[1] as GuestJsonOptions;
             if (settings != null)
             {
                 settings.ReadOnly = true;
@@ -127,16 +143,14 @@ namespace ManagedILInterpreter
             }
         }
 
-        private sealed partial class GuestJsonWriter
+        private sealed partial class GuestJsonWriter : GuestJsonMetadata
         {
-            private readonly ManagedVm vm;
             private readonly Utf8JsonWriter writer;
             private readonly JsonNamingPolicy? namingPolicy;
             private readonly HashSet<object> active = new(ReferenceEqualityComparer.Instance);
 
-            public GuestJsonWriter(ManagedVm vm, Utf8JsonWriter writer, JsonNamingPolicy? namingPolicy)
+            public GuestJsonWriter(ManagedVm vm, Utf8JsonWriter writer, JsonNamingPolicy? namingPolicy) : base(vm)
             {
-                this.vm = vm;
                 this.writer = writer;
                 this.namingPolicy = namingPolicy;
             }

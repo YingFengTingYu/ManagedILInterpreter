@@ -1,0 +1,4 @@
+{
+  "Product": { "Price": 10, "Discount": 2, "Stock": 5 },
+  "Rounds": [[1, 3, 2], [-2, 3, 1]]
+}

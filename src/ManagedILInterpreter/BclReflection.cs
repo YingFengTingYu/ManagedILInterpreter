@@ -59,6 +59,7 @@ namespace ManagedILInterpreter
                 object value when ReferenceEquals(value, EmptyFieldBindingValue) => new TypeReference("System", "Empty", module, standard.CoreLibrary),
                 object value when value.GetType() == typeof(object) => standard.Object,
                 System.Net.Sockets.SocketException => Catalog.Value.FindExported("System.Net.Primitives", SocketExceptionName),
+                System.Text.Json.JsonException => Catalog.Value.FindExported(JsonNamespace, JsonExceptionName),
                 System.Threading.Channels.ChannelClosedException => Catalog.Value.FindExported("System.Threading.Channels", "System.Threading.Channels.ChannelClosedException"),
                 Exception ex when ex.GetType().Assembly == typeof(Exception).Assembly =>
                     new TypeReference(ex.GetType().Namespace, ex.GetType().Name, module, standard.CoreLibrary),

@@ -101,7 +101,7 @@ namespace ManagedILInterpreter
             {
                 return true;
             }
-            if (owner is JsonOptionsName or JsonSerializerName &&
+            if (owner is JsonOptionsName or JsonSerializerName or JsonExceptionName &&
                 TryGuestJson(vm, method, generics, target, args, construct, out result))
             {
                 return true;

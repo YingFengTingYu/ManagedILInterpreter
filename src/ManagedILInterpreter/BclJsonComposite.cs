@@ -190,7 +190,12 @@ namespace ManagedILInterpreter
                 return properties.Values.OrderBy(member => member.Order).ToArray();
             }
 
-            private IEnumerable<(TypeReference Owner, TypeDefinition Definition)> JsonTypeHierarchy(TypeReference contract, TypeDefinition model)
+        }
+
+        private abstract class GuestJsonMetadata(ManagedVm runtime)
+        {
+            protected readonly ManagedVm vm = runtime;
+            protected IEnumerable<(TypeReference Owner, TypeDefinition Definition)> JsonTypeHierarchy(TypeReference contract, TypeDefinition model)
             {
                 yield return (contract, model);
                 if (model.IsInterface)
@@ -223,7 +228,7 @@ namespace ManagedILInterpreter
                 }
             }
 
-            private string? ReadJsonPropertyMetadata(PropertyDefinition property, out int order, out JsonIgnoreCondition ignore)
+            protected string? ReadJsonPropertyMetadata(PropertyDefinition property, out int order, out JsonIgnoreCondition ignore)
             {
                 string? name = null;
                 order = 0;
@@ -283,7 +288,7 @@ namespace ManagedILInterpreter
                 throw new BadImageFormatException("Invalid JsonIgnoreAttribute metadata.");
             }
 
-            private string? JsonAttributeName(CustomAttribute attribute)
+            protected string? JsonAttributeName(CustomAttribute attribute)
             {
                 vm.Tick();
                 var type = attribute.AttributeType;
@@ -291,7 +296,7 @@ namespace ManagedILInterpreter
                     ? type.Name : null;
             }
 
-            private static NotSupportedException UnsupportedJsonMetadata(CustomAttribute attribute) =>
+            protected static NotSupportedException UnsupportedJsonMetadata(CustomAttribute attribute) =>
                 new($"JSON metadata '{attribute.AttributeType.FullName}' is not supported for mod serialization.");
         }
     }
