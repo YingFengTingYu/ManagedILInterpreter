@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../ReplayWorkload.cs" />
+    <Compile Include="../ReplayMeasurement.cs" />
     <ProjectReference Include="../../../src/ManagedILInterpreter/ManagedILInterpreter.csproj" />
   </ItemGroup>
 </Project>
