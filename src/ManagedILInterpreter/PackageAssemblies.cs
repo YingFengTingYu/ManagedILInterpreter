@@ -39,6 +39,9 @@ namespace ManagedILInterpreter
         private readonly Dictionary<Mono.Cecil.ModuleDefinition, (ReadOnlyMemory<byte> Data, string Path)> images = [];
 
         public AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries)
+            => Open(package, libraries, null);
+
+        internal AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries, IlCompatibilityReport? report)
         {
             foreach (var library in libraries)
             {
@@ -52,7 +55,22 @@ namespace ManagedILInterpreter
                 {
                     if (assemblies.ContainsKey(reference.Name) || (!IsFramework(reference) && !IsHostContract(reference)))
                     {
-                        Resolve(reference, loaded);
+                        if (report == null)
+                        {
+                            Resolve(reference, loaded);
+                            continue;
+                        }
+                        var candidate = FindBinding(reference.Name)?.Assembly;
+                        try
+                        {
+                            candidate = Resolve(reference, loaded);
+                            report.AddDependency(loaded, reference, candidate, PackagePath(candidate.MainModule));
+                        }
+                        catch (VmFaultException error)
+                        {
+                            report.AddDependency(loaded, reference, candidate, candidate == null ? null : PackagePath(candidate.MainModule));
+                            report.AddIssue(loaded.Name.FullName, error.Message);
+                        }
                     }
                 }
             }

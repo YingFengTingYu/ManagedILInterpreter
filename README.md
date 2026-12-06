@@ -41,6 +41,11 @@ Include private dependencies in the same dictionary, keyed by package-relative p
 
 `InvokeStatic` accepts public static, non-generic methods. Arguments and results can be strings, booleans, signed or unsigned 8-, 16-, 32- or 64-bit integers, `float`, or `double`. A `void` method returns `null`. The default budget per outermost call is one million instructions, one second and a maximum call depth of 256. Pass an `IlLimits` to `Load` to change it.
 
+Call `IlSession.Inspect(package, options, libraries)` before loading a package to obtain public static signatures,
+their host-callability, private dependency edges with requested and supplied identities, and known compatibility
+issues. Inspection uses package metadata and the reachable-method checks without running guest initializers.
+Dynamic dispatch and reflected calls can require additional checks at execution time.
+
 ## Choose a guest language
 
 The [shop example](examples/Shop/README.md) runs the same catalog, orders and refunds through five independently built rule DLLs. Each row ships its entry DLL and `ShopContracts.dll`. The JSON catalog is input to the host.

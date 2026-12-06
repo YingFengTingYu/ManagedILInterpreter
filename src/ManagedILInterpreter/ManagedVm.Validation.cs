@@ -70,7 +70,9 @@ namespace ManagedILInterpreter
 
         // Reject known-incompatible paths while the replacement is still staged. Actual
         // virtual targets and guest reflection are checked again when the VM dispatches.
-        internal void CheckReachableMethods(List<MethodDefinition> roots)
+        internal void CheckReachableMethods(List<MethodDefinition> roots) => CheckReachableMethods(roots, null);
+
+        internal void CheckReachableMethods(List<MethodDefinition> roots, IlCompatibilityReport? report)
         {
             if (depth == 0)
             {
@@ -166,7 +168,9 @@ namespace ManagedILInterpreter
                     {
                         if (UnavailableCapability(owner, called))
                         {
-                            throw At(method, instruction, $"unavailable framework call '{called.FullName}'");
+                            var error = At(method, instruction, $"unavailable framework call '{called.FullName}'");
+                            if (report == null) throw error;
+                            report.AddIssue(roots[0].FullName, error.Message);
                         }
                         // A mapped FSharp.Core member may have a package-local implementation as well.
                         // The static binding wins, so checking that implementation would reject dead code.

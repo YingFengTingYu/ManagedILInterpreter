@@ -24,9 +24,7 @@ public sealed partial class IlSession : IDisposable
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(libraries);
         foreach (var library in libraries) ArgumentNullException.ThrowIfNull(library);
-        var vm = new ManagedVm(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
-            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
-        });
+        var vm = CreateVm(options, package, limits);
         try
         {
             return new IlSession(vm, vm.Open(package, libraries));
@@ -37,6 +35,11 @@ public sealed partial class IlSession : IDisposable
             throw;
         }
     }
+
+    private static ManagedVm CreateVm(IlSessionOptions options, IlPackage package, IlLimits? limits) =>
+        new(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
+            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
+        });
 
     /// <summary>Interpreter budget ticks in the most recent execution, including a failed call.</summary>
     public long LastInstructionCount
@@ -88,10 +91,10 @@ public sealed partial class IlSession : IDisposable
     private static bool Matches(TypeReference type, Type declared) => type is not TypeSpecification &&
         type.FullName == declared.FullName && PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
 
-    private static bool ScalarType(Type type) => type == typeof(string) || type == typeof(bool) ||
-        type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort) ||
-        type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong) ||
-        type == typeof(float) || type == typeof(double);
+    private static readonly Type[] BoundaryTypes = [typeof(string), typeof(bool), typeof(byte), typeof(sbyte),
+        typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double)];
+
+    private static bool ScalarType(Type type) => Array.IndexOf(BoundaryTypes, type) >= 0;
 
     public void Dispose()
     {

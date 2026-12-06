@@ -16,6 +16,11 @@ var files = new Dictionary<string, byte[]>
     ["Guest.dll"] = File.ReadAllBytes(Path.Combine(guestDirectory, "Guest.dll")),
     ["lib/Arithmetic.dll"] = File.ReadAllBytes(Path.Combine(guestDirectory, "Arithmetic.dll"))
 };
+var report = IlSession.Inspect(new IlPackage("Guest.dll", files));
+if (!report.Dependencies.Any(d => d.Requested.StartsWith("Arithmetic,") && d.PackagePath == "lib/Arithmetic.dll") ||
+    !report.Methods.Any(m => m.Callable && m.Signature.Contains("::Add(")) ||
+    !report.Issues.Any(i => i.Source.Contains("::HostFile(") && i.Message.Contains("ReadAllText")))
+    throw new InvalidOperationException("The compatibility report missed a dependency, entry point or unavailable call.");
 using var first = IlSession.Load("Guest.dll", files);
 using var second = IlSession.Load("Guest.dll", files);
 int result = (int)first.InvokeStatic(owner, "Add", typeof(int), [typeof(int), typeof(int)], 20, 22)!;
@@ -34,6 +39,9 @@ Expect<Exception>(() => limited.InvokeStatic(owner, "SumThrough", typeof(int), [
 second.Dispose();
 Expect<ObjectDisposedException>(() => Next(second));
 files.Remove("lib/Arithmetic.dll");
+var missing = IlSession.Inspect(new IlPackage("Guest.dll", files));
+if (!missing.HasIssues || !missing.Dependencies.Any(d => d.Supplied == null && d.Requested.StartsWith("Arithmetic,")))
+    throw new InvalidOperationException("The report missed the unresolved private dependency.");
 Expect<Exception>(() => IlSession.Load("Guest.dll", files).Dispose(), "Missing package dependency");
 
 Console.WriteLine($"{args[1]} {RuntimeInformation.ProcessArchitecture}, dynamic code {RuntimeFeature.IsDynamicCodeSupported}, Add(20, 22) = {result}");

@@ -42,7 +42,9 @@ namespace ManagedILInterpreter
         internal void RootReflectedType(string key, ManagedBcl.BclType type) =>
             reflectedTypeRoots.For(type.Metadata).Add(key, type);
 
-        internal AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries)
+        internal AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries) => Open(package, libraries, null);
+
+        internal AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries, IlCompatibilityReport? report)
         {
             EntryFile = package.EntryPoint;
             if (profile.PackageFileSystem)
@@ -50,7 +52,7 @@ namespace ManagedILInterpreter
                 Files = new ManagedBcl.PackageFiles(package, profile.MountedResources);
             }
 
-            var assembly = assemblies.Open(package, libraries);
+            var assembly = assemblies.Open(package, libraries, report);
             // A class library selected by the host has no CLI process entry point.
             EntryAssembly = assembly.EntryPoint != null ? assembly : null;
             return assembly;
