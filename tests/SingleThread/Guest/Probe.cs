@@ -77,6 +77,41 @@ public static class Probe
             (late.IsCanceled ? "canceled " : "bad ") + (faulted.IsFaulted ? "fault" : "bad");
     }
 
+    public static async Task<string> Delays()
+    {
+        thread = Id();
+        trace = "";
+        if (ReferenceEquals(Task.CompletedTask, Task.Delay(0)) && Task.Delay(TimeSpan.FromTicks(-1)).IsCompleted)
+            Mark("zero ");
+        var later = Task.Delay(TimeSpan.FromMilliseconds(12), TimeProvider.System, CancellationToken.None);
+        if (!later.IsCompleted) Mark("pending ");
+        await later;
+        Mark("elapsed ");
+        using var source = new CancellationTokenSource();
+        var infinite = Task.Delay(Timeout.InfiniteTimeSpan, source.Token);
+        var observing = ObserveCancellation(infinite, source.Token);
+        source.Cancel();
+        if (infinite.IsCanceled && !observing.IsCompleted) Mark("canceled ");
+        await observing;
+        if (Task.Delay(0, source.Token).IsCanceled) Mark("pre ");
+        try { _ = Task.Delay(-2, source.Token); }
+        catch (ArgumentOutOfRangeException error) { Mark(error.ParamName + " "); }
+        try { _ = Task.Delay(TimeSpan.FromMilliseconds(4294967295L)); }
+        catch (ArgumentOutOfRangeException error) { Mark(error.ParamName + " "); }
+        try { _ = Task.Delay(TimeSpan.FromTicks(0), (TimeProvider)null); }
+        catch (ArgumentNullException error) { Mark(error.ParamName + " "); }
+        return trace;
+    }
+
+    private static async Task ObserveCancellation(Task task, CancellationToken token)
+    {
+        try { await task; }
+        catch (TaskCanceledException error)
+        {
+            if (error.CancellationToken == token && ReferenceEquals(error.Task, task)) Mark("token ");
+        }
+    }
+
     public static async Task<int> AsyncEntry(int value) => await Task.Run(() => value + 1);
     public static async Task VoidEntry() => await Task.Yield();
     public static async Task<int> FaultEntry()

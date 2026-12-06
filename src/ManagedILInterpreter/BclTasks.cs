@@ -130,6 +130,7 @@ namespace ManagedILInterpreter
         private sealed record TaskService(TypeReference Type) : IFrameworkValue;
         private sealed class TaskServices
         {
+            internal TaskService? Clock;
             internal TaskService? Factory;
             internal TaskService? Scheduler;
         }
@@ -143,7 +144,13 @@ namespace ManagedILInterpreter
         {
             public TypeReference Type { get; } = type;
             public object? AsyncState { get; } = asyncState;
-            public TaskCreationOptions CreationOptions { get; } = options;
+            public TaskCreationOptions CreationOptions { get; private set; } = options;
+
+            internal void CancelDelay(ManagedVm vm, object token)
+            {
+                CreationOptions |= TaskCreationOptions.RunContinuationsAsynchronously;
+                FinishCanceled(vm, token);
+            }
             public bool Completed { get; private set; }
             public bool Canceled { get; private set; }
             public object? Result { get; private set; }
@@ -161,7 +168,11 @@ namespace ManagedILInterpreter
                 callback = vm.CaptureContinuationScope(callback);
                 if (inlineAwaiters && !inlineAwaiterRegistered)
                 {
-                    ObserveCompletion(_ => vm.RunTaskContinuation(callback));
+                    ObserveCompletion(_ =>
+                    {
+                        if ((CreationOptions & TaskCreationOptions.RunContinuationsAsynchronously) != 0) vm.PostContinuation(callback);
+                        else vm.RunTaskContinuation(callback);
+                    });
                     inlineAwaiterRegistered = true;
                     return;
                 }
@@ -471,6 +482,11 @@ namespace ManagedILInterpreter
 
             string owner = OpenName(method.DeclaringType), name = method.Name;
             var type = method.DeclaringType;
+            if (owner == TimeProviderName)
+            {
+                result = Services.GetOrCreateValue(vm).Clock ??= new TaskService(type);
+                return true;
+            }
             if (owner == TaskName && name == "get_Factory")
             {
                 result = Services.GetOrCreateValue(vm).Factory ??= new TaskService(method.ReturnType);
@@ -531,6 +547,7 @@ namespace ManagedILInterpreter
             {
                 bool wrapsValue = owner == ValueTaskName;
                 var returns = method.ReturnType;
+                if (name == "Delay") { result = DelayTask(vm, method, args); return true; }
                 if (name == "Run")
                 {
                     result = QueueTask(vm, method, args);

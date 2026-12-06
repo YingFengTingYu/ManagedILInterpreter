@@ -16,6 +16,7 @@ namespace ManagedILInterpreter
         internal static bool IsTaskApi(MethodReference method)
         {
             var type = method.DeclaringType;
+            if (IsSystemTimeProviderGetter(method)) return true;
             if (type.GetElementType().Namespace is not ("System.Threading.Tasks" or "System.Threading.Tasks.Sources" or "System.Runtime.CompilerServices") &&
                 type.GetElementType().DeclaringType?.Namespace != "System.Runtime.CompilerServices")
             {
@@ -131,6 +132,7 @@ namespace ManagedILInterpreter
                     OpenName(task) == owner + "`1" && TaskContractType(task) && MethodSlot(task.GenericArguments[0], 0);
                 return method.Name switch
                 {
+                    "Delay" => owner == TaskName && IsDelaySignature(method),
                     "Run" => owner == TaskName && p.Count is 1 or 2 &&
                         (p.Count == 1 || IsCancellationToken(p[1].ParameterType)) &&
                         (arity == 0 && SameOwnerArg(r, TaskName) &&

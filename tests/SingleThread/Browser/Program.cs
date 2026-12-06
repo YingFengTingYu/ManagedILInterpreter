@@ -42,13 +42,16 @@ try
     if (Call<int>("Count") != Probe.Count()) throw new Exception("Lost a callback between turns");
 
     const string owner = "SchedulingGuest.Probe";
-    foreach (var name in new[] { "NestedQueue", "Cancellations" })
+    async Task CompareAsync(string name, Func<Task<string>> runOfficial)
     {
-        string official = name == "NestedQueue" ? await Probe.NestedQueue() : await Probe.Cancellations();
+        string official = await runOfficial();
         string interpreted = (string)(await session.InvokeStaticAsync(owner, name, typeof(string), [], []))!;
         await http.PostAsync("progress", new StringContent($"{name} official=[{official}] interpreted=[{interpreted}]"));
         Equal(official, interpreted);
     }
+    await CompareAsync(nameof(Probe.NestedQueue), Probe.NestedQueue);
+    await CompareAsync(nameof(Probe.Cancellations), Probe.Cancellations);
+    await CompareAsync(nameof(Probe.Delays), Probe.Delays);
     var asyncResult = session.InvokeStaticAsync(owner, "AsyncEntry", typeof(int), [typeof(int)], [41]);
     if (asyncResult.IsCompleted || !Equals(await asyncResult, await Probe.AsyncEntry(41)))
         throw new Exception("Async entry did not yield and return its result");

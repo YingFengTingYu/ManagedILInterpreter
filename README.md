@@ -74,6 +74,10 @@ once per frame. Each call processes up to 64 queued items by default and returns
 `true` while callbacks or host I/O remain. Package replacement and disposal discard
 the previous package's queue.
 
+Guest `Task.Delay` supports millisecond and `TimeSpan` durations, cancellation tokens and
+`TimeProvider.System`. Positive delays resume on a later host turn. Canceling a delay
+settles its task immediately and queues its awaiting code.
+
 Completed tasks support synchronous waits. An infinite wait on a directly scheduled
 delegate can execute it inline. Waiting indefinitely on a pending promise or on the
 proxy returned by `Task.Run(Func<Task>)` raises `PlatformNotSupportedException`.

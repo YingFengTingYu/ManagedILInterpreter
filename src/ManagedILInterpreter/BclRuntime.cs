@@ -616,6 +616,12 @@ namespace ManagedILInterpreter
         public static bool TryGetStaticField(ManagedVm vm, FieldReference field, out object? value)
         {
             if (TryGetEmitOpCode(field, out value)) return true;
+            if (field.Name == "InfiniteTimeSpan" && CapabilityType(field.DeclaringType, "System.Threading.Timeout", "System.Threading") &&
+                CapabilityType(field.FieldType, "System.TimeSpan"))
+            {
+                value = Timeout.InfiniteTimeSpan;
+                return true;
+            }
 
             if (field.DeclaringType.FullName is "System.Uri" or "System.Net.IPAddress" && TryAddressField(vm, field, out value))
             {
