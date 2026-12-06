@@ -360,6 +360,8 @@ namespace ManagedILInterpreter
                 ValidateMethodBody(def);
             }
             var optional = vararg ? VariableArguments(method, generics, args, fixedCount) : null;
+            if (def.Name is "GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers" &&
+                TryOperatorLookup(def, receiver, values, out var lookup)) return lookup;
             var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
             return outcome is TailTransfer ? outcome : ConvertValue(outcome, def.ReturnType, frame);
         }

@@ -3,6 +3,22 @@ using Mono.Cecil;
 
 namespace ManagedILInterpreter
 {
+    internal partial class ManagedVm
+    {
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TypeDefinition, ILookup<string, MethodDefinition>> methodsByName = new();
+
+        internal IEnumerable<MethodDefinition> MethodCandidates(TypeDefinition type, string? exactName)
+        {
+            if (exactName == null || PackageAssemblies.IsEmitModule(type.Module)) return type.Methods;
+            if (!methodsByName.TryGetValue(type, out var index))
+            {
+                index = type.Methods.ToLookup(method => { Tick(); return method.Name; }, StringComparer.Ordinal);
+                methodsByName.Add(type, index);
+            }
+            return index[exactName];
+        }
+    }
+
     internal static partial class ManagedBcl
     {
         private sealed class MemberLookup
@@ -302,7 +318,8 @@ namespace ManagedILInterpreter
 
                         break;
                     case "GetMethod" or "GetMethods":
-                        foreach (var m in definition.Methods)
+                        string? exactName = query.Prefix || query.Flags.HasFlag(BindingFlags.IgnoreCase) ? null : query.Name;
+                        foreach (var m in vm.MethodCandidates(definition, exactName))
                         {
                             if (m.IsConstructor || !Accept(m.Name, m.IsPublic, m.IsPrivate && !m.IsVirtual, m.IsStatic)
                                 || query.GenericArity is { } arity && arity != m.GenericParameters.Count)

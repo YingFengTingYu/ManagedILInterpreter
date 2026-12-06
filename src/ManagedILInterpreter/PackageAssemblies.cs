@@ -461,9 +461,17 @@ namespace ManagedILInterpreter
             module.Assembly.Name.Name == ExpressionLibraryName &&
             FrameworkLibraryHashes.TryGetValue(module.Assembly.Name.FullName, out var sha256) && HasImageSha256(module, sha256);
 
-        private bool HasImageSha256(Mono.Cecil.ModuleDefinition module, ReadOnlySpan<byte> sha256) =>
-            ScopeFor(module).images.TryGetValue(module, out var image) &&
-            SHA256.HashData(image.Data.Span).AsSpan().SequenceEqual(sha256);
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mono.Cecil.ModuleDefinition, byte[]> imageHashes = new();
+
+        internal bool HasImageSha256(Mono.Cecil.ModuleDefinition module, ReadOnlySpan<byte> sha256)
+        {
+            if (!imageHashes.TryGetValue(module, out var hash))
+            {
+                if (!ScopeFor(module).images.TryGetValue(module, out var image)) return false;
+                imageHashes.Add(module, hash = SHA256.HashData(image.Data.Span));
+            }
+            return hash.AsSpan().SequenceEqual(sha256);
+        }
 
         internal IReadOnlyCollection<AssemblyDefinition> Loaded =>
             resourceSatellites.Count == 0 ? assemblies.Values : assemblies.Values.Concat(resourceSatellites.Values).ToArray();

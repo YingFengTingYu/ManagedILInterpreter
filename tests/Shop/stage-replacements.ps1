@@ -8,6 +8,8 @@ for ($i = 1; $i -le 3; $i++) {
     $folder = New-Item -ItemType Directory -Force (Join-Path $Packages "reload$i")
     dotnet build $project -c Release "-p:Revision=$revision"
     Copy-Item (Join-Path $PSScriptRoot 'Reload/bin/Release/net10.0/Reload.dll') $folder
+    Get-ChildItem (Join-Path $Packages 'IronPython/*.dll') |
+        Where-Object BaseName -NotIn 'PythonShop', 'ShopContracts' | Copy-Item -Destination $folder
 
     if ($i -eq 1) { continue }
     $variant = New-Item -ItemType Directory -Force (Join-Path $Packages "python$i")
