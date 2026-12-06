@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<script type="importmap"></script>
+<script type="module">
+try {
+    const { dotnet } = await import('./_framework/dotnet.js');
+    const runtime = await dotnet.create();
+    await runtime.runMain('Browser.dll', [location.origin]);
+} catch (error) {
+    await fetch('/result', { method: 'POST', body: String(error) });
+}
+</script>
