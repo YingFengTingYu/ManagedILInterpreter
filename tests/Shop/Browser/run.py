@@ -9,6 +9,7 @@ import time
 parser = argparse.ArgumentParser()
 parser.add_argument("site", type=Path)
 parser.add_argument("browser", type=Path)
+parser.add_argument("--timeout", type=int, default=1200, help="browser deadline in seconds")
 args = parser.parse_args()
 report = None
 
@@ -39,10 +40,10 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler
                                f"--user-data-dir={profile}", url],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as browser:
             try:
-                deadline = time.monotonic() + 1200
+                deadline = time.monotonic() + args.timeout
                 while report is None and time.monotonic() < deadline and browser.poll() is None:
                     server.handle_request()
             finally:
                 browser.terminate()
-print(report or "Browser exited or timed out before reporting the shop checks.")
+print(report or "Browser exited or timed out before reporting the test results.")
 raise SystemExit(0 if report and report.startswith("passed\n") else 1)

@@ -10,6 +10,11 @@ public static class Calculator
         if (first != null) first[0]++;
         return second;
     }
+    public static async Task<int> AddAsync(int left, int right)
+    {
+        int thread = Environment.CurrentManagedThreadId;
+        return await Task.Run(() => thread == Environment.CurrentManagedThreadId ? Add(left, right) : -1);
+    }
     public static decimal Price(decimal value) => value + 0.25m;
     public static DayOfWeek Day(DayOfWeek value) => value;
     public static PrivateLibrary.Flag Flag(PrivateLibrary.Flag value) => value;

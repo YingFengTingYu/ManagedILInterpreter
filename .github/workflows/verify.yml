@@ -52,5 +52,7 @@ jobs:
         run: ./tests/ManagedILInterpreter.Packages/verify.ps1
       - name: Install the .NET 10 WebAssembly workload
         run: dotnet workload install wasm-tools-net10
+      - name: Compare single-thread scheduling with the .NET browser runtime
+        run: ./tests/SingleThread/verify.ps1
       - name: Compare Chrome WebAssembly with the desktop CLR
         run: ./tests/Shop/Browser/verify.ps1

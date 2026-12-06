@@ -19,10 +19,12 @@ var files = new Dictionary<string, byte[]>
 var report = IlSession.Inspect(new IlPackage("Guest.dll", files));
 if (!report.Dependencies.Any(d => d.Requested.StartsWith("Arithmetic,") && d.PackagePath == "lib/Arithmetic.dll") ||
     !report.Methods.Any(m => m.Callable && m.Signature.Contains("::Add(")) ||
+    !report.Methods.Any(m => m.Callable && m.Signature.Contains("::AddAsync(")) ||
     !report.Issues.Any(i => i.Source.Contains("::HostFile(") && i.Message.Contains("ReadAllText")))
     throw new InvalidOperationException("The compatibility report missed a dependency, entry point or unavailable call.");
 using var first = IlSession.Load("Guest.dll", files);
 using var second = IlSession.Load("Guest.dll", files);
+Equal(42, await first.InvokeStaticAsync(owner, "AddAsync", typeof(int), [typeof(int), typeof(int)], [40, 2]));
 byte[] buffer = [40];
 var copied = (byte[])first.InvokeStatic(owner, "Bytes", typeof(byte[]), [typeof(byte[]), typeof(byte[])], buffer, buffer)!;
 Equal((byte)41, copied[0]);

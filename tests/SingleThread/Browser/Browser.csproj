@@ -3,11 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <WasmEnableThreads>false</WasmEnableThreads>
+    <CompressionEnabled>false</CompressionEnabled>
     <PublishTrimmed>false</PublishTrimmed>
     <WasmBuildNative>false</WasmBuildNative>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Guest/Guest.csproj" />
+    <ProjectReference Include="../../../src/ManagedILInterpreter/ManagedILInterpreter.csproj" />
   </ItemGroup>
 </Project>
