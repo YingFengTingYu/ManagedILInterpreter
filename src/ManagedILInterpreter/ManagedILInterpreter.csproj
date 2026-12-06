@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <IsAotCompatible>true</IsAotCompatible>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>Pure managed IL interpreter for .NET and NativeAOT hosts.</Description>
+        <_WindFrameworkCatalogVersion>10.0.15</_WindFrameworkCatalogVersion>
+    </PropertyGroup>
+    <ItemGroup>
+        <InternalsVisibleTo Include="WindEngine.Mod.DotNet" />
+        <ProjectReference Include="../../tools/ManagedILInterpreter.Bindings/ManagedILInterpreter.Bindings.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" />
+        <ProjectReference Include="../../tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" OutputItemType="_WindFrameworkCatalogTool" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeFrameworkVersion;UseAppHost" />
+        <None Include="../../README.md" Pack="true" PackagePath="/" />
+        <None Include="../../licenses/**/*" Pack="true" PackagePath="licenses/%(RecursiveDir)" />
+        <AdditionalFiles Include="BclBindings.txt" />
+        <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+        <PackageReference Include="System.Formats.Nrbf" Version="10.0.15" />
+        <!-- Pinned framework metadata input for the host generator, independent of the player's RID. -->
+        <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x64" Version="[$(_WindFrameworkCatalogVersion)]" />
+    </ItemGroup>
+    <Target Name="_WindIncludeFrameworkCatalog" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+        <ItemGroup>
+            <EmbeddedResource Include="$(IntermediateOutputPath)FrameworkCatalog.deflate" LogicalName="ManagedILInterpreter.FrameworkCatalog" />
+            <FileWrites Include="$(IntermediateOutputPath)FrameworkCatalog.deflate" />
+        </ItemGroup>
+    </Target>
+    <Target Name="_WindFindFrameworkCatalogInputs">
+        <PropertyGroup>
+            <_WindFrameworkCatalogRuntime>$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(_WindFrameworkCatalogVersion)/runtimes/win-x64/lib/net10.0</_WindFrameworkCatalogRuntime>
+            <_WindFrameworkCatalogHost Condition="'$(DotNetHostPath)' != ''">$(DotNetHostPath)</_WindFrameworkCatalogHost>
+            <_WindFrameworkCatalogHost Condition="'$(_WindFrameworkCatalogHost)' == ''">dotnet</_WindFrameworkCatalogHost>
+        </PropertyGroup>
+        <ItemGroup>
+            <_WindFrameworkCatalogInput Include="$(_WindFrameworkCatalogRuntime)/*.dll" />
+        </ItemGroup>
+        <Error Condition="'@(_WindFrameworkCatalogInput)' == ''" Text="Missing .NET $(_WindFrameworkCatalogVersion) framework catalog inputs. Restore ManagedILInterpreter before building." />
+    </Target>
+    <Target Name="_WindGenerateFrameworkCatalog" BeforeTargets="PrepareResourceNames" DependsOnTargets="ResolveProjectReferences;_WindFindFrameworkCatalogInputs"
+            Inputs="$(MSBuildProjectFullPath);@(_WindFrameworkCatalogTool);@(_WindFrameworkCatalogInput)" Outputs="$(IntermediateOutputPath)FrameworkCatalog.deflate" Condition="'$(DesignTimeBuild)' != 'true'">
+        <Exec Command="&quot;$(_WindFrameworkCatalogHost)&quot; &quot;@(_WindFrameworkCatalogTool)&quot; &quot;$(_WindFrameworkCatalogRuntime)&quot; &quot;$(IntermediateOutputPath)FrameworkCatalog.deflate&quot;" />
+    </Target>
+</Project>

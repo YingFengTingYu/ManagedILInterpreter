@@ -1,0 +1,7 @@
+<Solution>
+    <Project Path="src/ManagedILInterpreter/ManagedILInterpreter.csproj" />
+    <Folder Name="/Tools/">
+        <Project Path="tools/ManagedILInterpreter.Bindings/ManagedILInterpreter.Bindings.csproj" />
+        <Project Path="tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" />
+    </Folder>
+</Solution>

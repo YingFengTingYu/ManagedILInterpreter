@@ -1,0 +1,54 @@
+# ManagedILInterpreter
+
+A C# interpreter for running managed DLLs in a .NET 10 host, including hosts published with NativeAOT. The host supplies the DLL bytes and invokes guest methods by signature.
+
+## Call a guest method
+
+Build this class in a library named `Guest.dll`:
+
+```csharp
+namespace Demo;
+
+public static class Calculator
+{
+    public static int Add(int left, int right) => left + right;
+}
+```
+
+In the host, open a session and select the overload by its return and parameter types:
+
+```csharp
+using ManagedILInterpreter;
+
+using var session = IlSession.Load("Guest.dll", new Dictionary<string, byte[]>
+{
+    ["Guest.dll"] = File.ReadAllBytes("Guest.dll")
+});
+
+var sum = (int)session.InvokeStatic(
+    "Demo.Calculator", "Add", typeof(int), [typeof(int), typeof(int)], 20, 22)!;
+
+Console.WriteLine(sum); // 42
+```
+
+Include private dependencies in the same dictionary, keyed by package-relative path. The session takes a snapshot of the files. Each session has its own guest statics and executes one call at a time.
+
+`InvokeStatic` accepts public static, non-generic methods. Arguments and results can be strings, booleans, signed or unsigned 8-, 16-, 32- or 64-bit integers, `float`, or `double`. A `void` method returns `null`. The default budget per outermost call is one million instructions, one second and a maximum call depth of 256. Pass an `IlLimits` to `Load` to change it.
+
+## Build the package
+
+From the repository root, using a .NET SDK with C# 14 and .NET 10 targeting support:
+
+```sh
+dotnet pack src/ManagedILInterpreter -c Release -o artifacts/packages
+```
+
+Add the resulting `artifacts/packages` directory to the host's NuGet sources and reference `ManagedILInterpreter` version `0.1.0`. Keep nuget.org or a mirror configured for Mono.Cecil and System.Formats.Nrbf.
+
+To run the same guest on ordinary .NET and Windows x64 NativeAOT, install the NativeAOT C++ build tools and run this PowerShell script after packing:
+
+```powershell
+./tests/ManagedILInterpreter.Smoke/verify.ps1 -Version 0.1.0 -Feed artifacts/packages
+```
+
+Guests that use expression trees or the C# dynamic binder may need implementation DLLs. Supply the supported `System.Linq.Expressions.dll` and, for C# dynamic binding, `Microsoft.CSharp.dll` as guest dependencies or through the `libraries` parameter of `Load`. The package embeds [framework metadata](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/tools/ManagedILInterpreter.FrameworkCatalog/README.md) for reflection.

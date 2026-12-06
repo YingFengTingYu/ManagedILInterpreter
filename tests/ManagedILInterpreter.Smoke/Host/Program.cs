@@ -1,0 +1,52 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using ManagedILInterpreter;
+
+if (args is not [var guestDirectory, "managed" or "native"])
+    throw new ArgumentException("Pass the guest directory and host mode.");
+
+bool native = args[1] == "native";
+if (native == RuntimeFeature.IsDynamicCodeSupported ||
+    native && RuntimeInformation.ProcessArchitecture != Architecture.X64)
+    throw new InvalidOperationException("Unexpected runtime for this verification.");
+
+const string owner = "Demo.Calculator";
+var files = new Dictionary<string, byte[]>
+{
+    ["Guest.dll"] = File.ReadAllBytes(Path.Combine(guestDirectory, "Guest.dll")),
+    ["lib/Arithmetic.dll"] = File.ReadAllBytes(Path.Combine(guestDirectory, "Arithmetic.dll"))
+};
+using var first = IlSession.Load("Guest.dll", files);
+using var second = IlSession.Load("Guest.dll", files);
+int result = (int)first.InvokeStatic(owner, "Add", typeof(int), [typeof(int), typeof(int)], 20, 22)!;
+Equal(42, result);
+Equal("abc", first.InvokeStatic(owner, "Add", typeof(string), [typeof(string), typeof(string)], null, "abc"));
+Equal(1, Next(first));
+Equal(2, Next(first));
+Equal(1, Next(second));
+Equal(null, first.InvokeStatic(owner, "Reset", typeof(void), []));
+Equal(1, Next(first));
+Equal(2, Next(second));
+Expect<MissingMethodException>(() => first.InvokeStatic(owner, "Add", typeof(long), [typeof(int), typeof(int)], 20, 22));
+Expect<ArgumentException>(() => first.InvokeStatic(owner, "Next", typeof(int), [], new object()));
+using var limited = IlSession.Load("Guest.dll", files, new IlLimits(1000, TimeSpan.FromSeconds(5)));
+Expect<Exception>(() => limited.InvokeStatic(owner, "SumThrough", typeof(int), [typeof(int)], 1000), "1000 instructions");
+second.Dispose();
+Expect<ObjectDisposedException>(() => Next(second));
+files.Remove("lib/Arithmetic.dll");
+Expect<Exception>(() => IlSession.Load("Guest.dll", files).Dispose(), "Missing package dependency");
+
+Console.WriteLine($"{args[1]} {RuntimeInformation.ProcessArchitecture}, dynamic code {RuntimeFeature.IsDynamicCodeSupported}, Add(20, 22) = {result}");
+Console.WriteLine("Verified private dependency, overloads, void, isolated statics, limits, invalid signatures and disposal.");
+
+static object? Next(IlSession session) => session.InvokeStatic(owner, "Next", typeof(int), []);
+static void Equal(object? expected, object? actual)
+{
+    if (!Equals(expected, actual)) throw new InvalidOperationException($"Expected {expected}, got {actual}.");
+}
+static void Expect<T>(Action action, string? message = null) where T : Exception
+{
+    try { action(); }
+    catch (T error) when (message == null || error.Message.Contains(message, StringComparison.Ordinal)) { return; }
+    throw new InvalidOperationException($"Expected {typeof(T).Name} containing '{message}'.");
+}
