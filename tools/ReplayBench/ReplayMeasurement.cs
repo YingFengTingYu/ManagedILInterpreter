@@ -4,7 +4,7 @@ using ManagedILInterpreter;
 
 internal static class ReplayMeasurement
 {
-    internal static string Run(ReplayWorkload workload, string hostMetric, Func<long> readHostBytes,
+    internal static async Task<string> RunAsync(ReplayWorkload workload, string hostMetric, Func<long> readHostBytes,
         Func<double> hostStartupMilliseconds)
     {
         // Start in a fresh host after package I/O. Nothing has loaded or inspected guest IL yet.
@@ -29,6 +29,13 @@ internal static class ReplayMeasurement
         workload.CheckTrace(session, workload.B);
         report.AppendLine($"matched_updates a={workload.A.Trace.Length - 1} b={workload.B.Trace.Length - 1}");
         MeasureReplacements(workload, session, report, hostMetric, readHostBytes);
+        // A synchronous burst can defer browser finalizers until the host regains control.
+        // Keep the current session alive while giving the runtime two turns to drain deferred work.
+        await Task.Delay(100);
+        GC.Collect();
+        await Task.Delay(100);
+        SampleMemory(report, "swaps=50 after_idle=true", hostMetric, readHostBytes);
+        GC.KeepAlive(session);
         return report.ToString();
     }
 
@@ -65,13 +72,15 @@ internal static class ReplayMeasurement
                 ReplayWorkload.Check(workload.Invoke(session, "Tick"), input.Trace[i], "Tick after replacement", i);
 
             if (swaps is 0 or 1 or 5 or 10 or 25 or 50)
-            {
-                long managed = GC.GetTotalMemory(forceFullCollection: true);
-                long host = readHostBytes();
-                report.AppendLine($"memory_bytes swaps={swaps} managed={managed} {hostMetric}={host}");
-            }
+                SampleMemory(report, $"swaps={swaps}", hostMetric, readHostBytes);
         }
-        GC.KeepAlive(session);
+    }
+
+    private static void SampleMemory(StringBuilder report, string checkpoint, string hostMetric, Func<long> readHostBytes)
+    {
+        long managed = GC.GetTotalMemory(forceFullCollection: true);
+        long host = readHostBytes();
+        report.AppendLine($"memory_bytes {checkpoint} managed={managed} {hostMetric}={host}");
     }
 
     private static double Ms(long start, long end) => Stopwatch.GetElapsedTime(start, end).TotalMilliseconds;

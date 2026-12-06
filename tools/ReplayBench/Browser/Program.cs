@@ -2,7 +2,7 @@ using var http = new HttpClient { BaseAddress = new Uri(args[0]) };
 try
 {
     var workload = await ReplayWorkload.ReadAsync(path => http.GetByteArrayAsync("data/" + path));
-    string report = ReplayMeasurement.Run(workload, "wasm_linear",
+    string report = await ReplayMeasurement.RunAsync(workload, "wasm_linear",
         () => (long)BrowserMemory.LinearBytes(), BrowserMemory.NavigationMilliseconds);
     await http.PostAsync("result", new StringContent("passed\n" + report));
 }
