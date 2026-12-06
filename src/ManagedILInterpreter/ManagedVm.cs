@@ -24,6 +24,7 @@ namespace ManagedILInterpreter
         private readonly AssemblyTypeCache<string, ManagedBcl.BclType> reflectedTypeRoots = new();
         private int depth;
         private long instructions;
+        internal long InstructionCount => instructions;
         private long started;
         internal string Name => name;
         protected bool DrainingFinalizers => drainingFinalizers;

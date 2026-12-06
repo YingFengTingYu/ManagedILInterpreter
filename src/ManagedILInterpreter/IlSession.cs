@@ -16,11 +16,17 @@ public sealed partial class IlSession : IDisposable
         IlLimits? limits = null, params IlPackage[] libraries) => Load(new IlPackage(entryPoint, files), limits, libraries);
 
     public static IlSession Load(IlPackage package, IlLimits? limits = null, params IlPackage[] libraries)
+        => Load(new IlSessionOptions(), package, limits, libraries);
+
+    public static IlSession Load(IlSessionOptions options, IlPackage package, IlLimits? limits = null, params IlPackage[] libraries)
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(libraries);
         foreach (var library in libraries) ArgumentNullException.ThrowIfNull(library);
-        var vm = new ManagedVm(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile());
+        var vm = new ManagedVm(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
+            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
+        });
         try
         {
             return new IlSession(vm, vm.Open(package, libraries));
@@ -30,6 +36,12 @@ public sealed partial class IlSession : IDisposable
             vm.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Interpreter budget ticks in the most recent execution, including a failed call.</summary>
+    public long LastInstructionCount
+    {
+        get { lock (gate) return (runtime ?? throw new ObjectDisposedException(nameof(IlSession))).InstructionCount; }
     }
 
     /// <summary>Calls an exact public static, non-generic method in the entry DLL. Void returns null.</summary>

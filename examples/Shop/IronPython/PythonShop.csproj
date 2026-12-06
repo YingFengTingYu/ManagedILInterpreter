@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="IronPython" Version="3.4.2" />
+    <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x64" Version="[8.0.34]" />
+  </ItemGroup>
+  <Target Name="StageExpressionLibrary" AfterTargets="Build">
+    <Copy SourceFiles="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/8.0.34/runtimes/win-x64/lib/net8.0/System.Linq.Expressions.dll" DestinationFolder="$(TargetDir)" />
+  </Target>
+</Project>
