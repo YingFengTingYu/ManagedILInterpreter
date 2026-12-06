@@ -42,9 +42,8 @@ try
         using var other = Open(ReadPackage(args[4]));
         Equal(args[6], Run(original, input));
         Equal(args[7], Run(other, input));
-        original.Dispose();
-        using var replacement = Open(ReadPackage(args[5]));
-        Equal(args[8], Run(replacement, input));
+        original.Replace(ReadPackage(args[5]), "Shop.Rules", "Run", typeof(string), [typeof(string)], [input],
+            value => Equals(value, args[8]));
         Equal(args[7], Run(other, input));
         Console.WriteLine("Verified original, neighbor, replacement and neighbor again.");
         return 0;

@@ -10,7 +10,12 @@ public sealed partial class IlSession : IDisposable
     private AssemblyDefinition? entry;
     private readonly HashSet<MethodDefinition> prepared = [];
 
-    private IlSession(ManagedVm vm, AssemblyDefinition entry) => (runtime, this.entry) = (vm, entry);
+    private readonly IlSessionOptions options;
+    private readonly IlLimits limits;
+    private IlPackage[] libraries;
+
+    private IlSession(ManagedVm vm, AssemblyDefinition entry, IlSessionOptions options, IlLimits limits, IlPackage[] libraries)
+        => (runtime, this.entry, this.options, this.limits, this.libraries) = (vm, entry, options, limits, libraries);
 
     public static IlSession Load(string entryPoint, IReadOnlyDictionary<string, byte[]> files,
         IlLimits? limits = null, params IlPackage[] libraries) => Load(new IlPackage(entryPoint, files), limits, libraries);
@@ -23,11 +28,13 @@ public sealed partial class IlSession : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(libraries);
+        libraries = (IlPackage[])libraries.Clone();
         foreach (var library in libraries) ArgumentNullException.ThrowIfNull(library);
+        limits ??= IlLimits.Default;
         var vm = CreateVm(options, package, limits);
         try
         {
-            return new IlSession(vm, vm.Open(package, libraries));
+            return new IlSession(vm, vm.Open(package, libraries), options, limits, libraries);
         }
         catch
         {
@@ -164,6 +171,7 @@ public sealed partial class IlSession : IDisposable
             entry = null;
             prepared.Clear();
             instances.Clear();
+            libraries = [];
             vm.Dispose();
         }
     }

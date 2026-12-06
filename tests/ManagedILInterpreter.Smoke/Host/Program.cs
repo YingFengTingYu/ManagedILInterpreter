@@ -47,6 +47,28 @@ Equal(1, Next(first));
 Equal(2, Next(second));
 Expect<MissingMethodException>(() => first.InvokeStatic(owner, "Add", typeof(long), [typeof(int), typeof(int)], 20, 22));
 Expect<ArgumentException>(() => first.InvokeStatic(owner, "Next", typeof(int), [], new object()));
+var package = new IlPackage("Guest.dll", files);
+using (var active = IlSession.Load(package))
+{
+    using var live = active.CreateInstance("Demo.Counter", [typeof(int)], 10);
+    Equal(1, Next(active));
+    var incomplete = new IlPackage("Guest.dll", new Dictionary<string, byte[]> { ["Guest.dll"] = files["Guest.dll"] });
+    Expect<Exception>(() => active.Replace(incomplete, owner, "Next", typeof(int), [], []), "Missing package dependency");
+    Expect<MissingMethodException>(() => active.Replace(package, owner, "Missing", typeof(int), [], []));
+    Expect<Exception>(() => active.Replace(package, "Demo.BrokenInitializer", "Probe", typeof(int), [], []));
+    Expect<InvalidOperationException>(() => active.Replace(package, owner, "Next", typeof(int), [], [], _ => false), "acceptance");
+    Equal(2, Next(active));
+    Equal(14, live.Invoke("Increment", typeof(int), [typeof(int)], 4));
+    Equal(1, active.Replace(package, owner, "Next", typeof(int), [], [], value => Equals(value, 1)));
+    Expect<ObjectDisposedException>(() => live.Invoke("Increment", typeof(int), [typeof(int)], 1));
+    Equal(2, Next(active));
+    Expect<InvalidOperationException>(() => active.Replace(package, owner, "Next", typeof(int), [], [], value =>
+    {
+        active.Replace(package, owner, "Reset", typeof(void), [], []);
+        return true;
+    }), "during validation");
+    Equal(1, Next(active));
+}
 using var limited = IlSession.Load("Guest.dll", files, new IlLimits(1000, TimeSpan.FromSeconds(5)));
 Expect<Exception>(() => limited.InvokeStatic(owner, "SumThrough", typeof(int), [typeof(int)], 1000), "1000 instructions");
 second.Dispose();

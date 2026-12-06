@@ -28,3 +28,9 @@ public class Counter(int value)
 {
     public int Increment(int by) => value += by;
 }
+
+public static class BrokenInitializer
+{
+    static BrokenInitializer() => throw new InvalidOperationException("initialization failed");
+    public static int Probe() => 1;
+}

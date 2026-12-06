@@ -46,6 +46,13 @@ their host-callability, private dependency edges with requested and supplied ide
 issues. Inspection uses package metadata and the reachable-method checks without running guest initializers.
 Dynamic dispatch and reflected calls can require additional checks at execution time.
 
+Use `session.Replace(package, typeName, methodName, returnType, parameterTypes, arguments, accept)` to run an
+entry point on a candidate while the active package continues serving calls. The optional acceptance predicate
+receives its result. A successful swap keeps the candidate's initialized state and invalidates old instance
+handles. A failed load, probe or acceptance check leaves the active state in service. A concurrent successful
+replacement takes precedence over a stale candidate. The session reuses its options, limits and libraries
+unless replacement libraries are supplied.
+
 ## Choose a guest language
 
 The [shop example](examples/Shop/README.md) runs the same catalog, orders and refunds through five independently built rule DLLs. Each row ships its entry DLL and `ShopContracts.dll`. The JSON catalog is input to the host.
