@@ -4,6 +4,7 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Contracts/ShopContracts.csproj" />
     <PackageReference Include="IronPython" Version="3.4.2" />
     <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x64" Version="[8.0.34]" />
   </ItemGroup>

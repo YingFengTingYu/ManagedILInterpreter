@@ -538,7 +538,7 @@ namespace ManagedILInterpreter
                     }
                     return TryArrayShape(vm, method, target, args, out result) ||
                         TryArrayBinarySearch(vm, method, args, out result) ||
-                        TryArraySort(vm, method, args) ||
+                        TryArrayReverse(vm, method, args) || TryArraySort(vm, method, args) ||
                         TryArray(vm, method, generics, target as Array, args, out result);
                 case "System.IEquatable`1" when target is Index or System.Range:
                     return TryRangeEquality(method, target, args, out result);

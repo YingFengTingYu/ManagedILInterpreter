@@ -29,6 +29,8 @@ namespace ManagedILInterpreter
 
             if (method.HasThis)
             {
+                if (method.FullName == "System.Void System.IO.FileStream::.ctor(System.String,System.IO.FileMode,System.IO.FileAccess,System.IO.FileShare,System.Int32)")
+                    return true;
                 return method.DeclaringType.FullName is "System.IO.DirectoryInfo" or "System.IO.FileSystemInfo" &&
                 method.Parameters.Count == 0 && (method.Name, method.ReturnType.FullName) is
                     ("get_Name" or "get_FullName", "System.String") or ("get_Exists", "System.Boolean");
@@ -126,7 +128,17 @@ namespace ManagedILInterpreter
 
             internal object? Invoke(ManagedVm vm, MethodReference method, object? target, object?[] args)
             {
-                if (method.HasThis)
+                bool openStream = method.DeclaringType.Name == "FileStream" && method.Name == ".ctor";
+                if (openStream)
+                {
+                    if ((FileMode)(int)args[1]! != FileMode.Open || (FileAccess)(int)args[2]! != FileAccess.Read)
+                        throw new NotSupportedException("Package file streams support opening files for reading.");
+                    var share = (FileShare)(int)args[3]!;
+                    if ((share & ~(FileShare.ReadWrite | FileShare.Delete | FileShare.Inheritable)) != 0)
+                        throw new ArgumentOutOfRangeException("share");
+                    ArgumentOutOfRangeException.ThrowIfNegative((int)args[4]!, "bufferSize");
+                }
+                else if (method.HasThis)
                 {
                     if (target is not VirtualDirectory directory)
                     {
@@ -146,7 +158,7 @@ namespace ManagedILInterpreter
                 {
                     case "GetCurrentDirectory": return current;
                     case "GetTempPath": return TempRoot + "/";
-                    case "GetDirectoryName": return Path.GetDirectoryName(path);
+                    case "GetDirectoryName": return Path.GetDirectoryName(path)?.Replace('\\', '/');
                     case "GetFileName": return Path.GetFileName(path);
                     case "GetFileNameWithoutExtension": return Path.GetFileNameWithoutExtension(path);
                     case "GetExtension": return Path.GetExtension(path);
@@ -221,7 +233,7 @@ namespace ManagedILInterpreter
                     throw new UnauthorizedAccessException(file);
                 }
 
-                if (method.Name is "OpenRead" or "ReadAllBytes" or "ReadAllText")
+                if (openStream || method.Name is "OpenRead" or "ReadAllBytes" or "ReadAllText")
                 {
                     if (!resources.TryGetValue(file, out var data))
                     {
@@ -234,9 +246,9 @@ namespace ManagedILInterpreter
                     }
                     CheckLength(data.Length);
                     vm.ChargeBlock(data.Length);
-                    if (method.Name == "OpenRead")
+                    if (openStream || method.Name == "OpenRead")
                     {
-                        return new MemoryBuffer(method.ReturnType, new MemoryStream(data.ToArray(), writable: false));
+                        return new MemoryBuffer(openStream ? method.DeclaringType : method.ReturnType, new MemoryStream(data.ToArray(), writable: false));
                     }
                     if (method.Name == "ReadAllBytes")
                     {

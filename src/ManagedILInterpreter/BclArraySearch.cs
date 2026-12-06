@@ -69,6 +69,26 @@ namespace ManagedILInterpreter
             return true;
         }
 
+        private static bool TryArrayReverse(ManagedVm vm, MethodReference method, object?[] args)
+        {
+            if (method.Name != "Reverse" || method.HasThis || method.ExplicitThis ||
+                !CapabilityType(method.DeclaringType, "System.Array") || !CapabilityType(method.ReturnType, "System.Void") ||
+                method is not GenericInstanceMethod { GenericArguments: [var element] } ||
+                method.Parameters.Count is not (1 or 3) ||
+                method.Parameters[0].ParameterType is not ArrayType { IsVector: true } vector || !Matches(vector.ElementType, element) ||
+                method.Parameters.Skip(1).Any(p => !CapabilityType(p.ParameterType, "System.Int32"))) return false;
+
+            var array = (Array?)args[0] ?? throw new ArgumentNullException("array");
+            int index = args.Length == 1 ? 0 : (int)args[1]!;
+            int length = args.Length == 1 ? array.Length : (int)args[2]!;
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            if (array.Length - index < length) throw new ArgumentException("Offset and length exceed the bounds of the array.");
+            vm.ChargeBlock(length);
+            Array.Reverse(array, index, length);
+            return true;
+        }
+
         private static bool TryArraySort(ManagedVm vm, MethodReference method, object?[] args)
         {
             if (method.Name != "Sort" || method.HasThis || method.ExplicitThis ||
