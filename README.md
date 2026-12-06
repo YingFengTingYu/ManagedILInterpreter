@@ -2,6 +2,12 @@
 
 A C# interpreter for running managed DLLs in a .NET 10 host, including hosts published with NativeAOT. The host supplies the DLL bytes and invokes guest methods by signature.
 
+From the host project directory, install the [NuGet package](https://www.nuget.org/packages/ManagedILInterpreter/0.1.0).
+
+```sh
+dotnet add package ManagedILInterpreter --version 0.1.0
+```
+
 ## Call a guest method
 
 Build this class in a library named `Guest.dll`:
