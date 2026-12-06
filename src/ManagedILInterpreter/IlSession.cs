@@ -65,6 +65,12 @@ public sealed partial class IlSession : IDisposable
         }
     }
 
+    /// <summary>Runs up to maxCallbacks queued items on the caller's thread. Returns true if work remains, including pending host I/O.</summary>
+    public bool RunPendingWork(int maxCallbacks = 64)
+    {
+        lock (gate) return Runtime.RunPendingWork(maxCallbacks);
+    }
+
     private ManagedVm Runtime => runtime ?? throw new ObjectDisposedException(nameof(IlSession));
 
     private TypeDefinition EntryType(string name)

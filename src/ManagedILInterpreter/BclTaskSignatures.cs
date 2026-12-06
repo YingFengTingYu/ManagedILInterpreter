@@ -131,6 +131,13 @@ namespace ManagedILInterpreter
                     OpenName(task) == owner + "`1" && TaskContractType(task) && MethodSlot(task.GenericArguments[0], 0);
                 return method.Name switch
                 {
+                    "Run" => owner == TaskName && p.Count is 1 or 2 &&
+                        (p.Count == 1 || IsCancellationToken(p[1].ParameterType)) &&
+                        (arity == 0 && SameOwnerArg(r, TaskName) &&
+                            (CapabilityType(p[0].ParameterType, "System.Action") || IsFrameworkGeneric(p[0].ParameterType, "System.Func`1", r)) ||
+                         ReturnsFactoryTask() && p[0].ParameterType is GenericInstanceType { GenericArguments: [var output] } func &&
+                            OpenName(func) == "System.Func`1" && ScalarPlatformType(func.ElementType) &&
+                            (MethodSlot(output, 0) || IsFrameworkGeneric(output, TaskName + "`1", ((GenericInstanceType)r).GenericArguments[0]))),
                     "get_CompletedTask" => NoArgs() && SameOwnerArg(r, owner),
                     "get_Factory" => owner == TaskName && NoArgs() && r.FullName == Tasks + "TaskFactory" && TaskContractType(r),
                     "Yield" => owner == TaskName && NoArgs() && r.FullName == YieldName && TaskContractType(r),
@@ -156,7 +163,8 @@ namespace ManagedILInterpreter
                     ".ctor" => value && Ret("System.Void") && (p.Count == 1 &&
                         (Slot(p[0].ParameterType) || SameOwnerArg(p[0].ParameterType, TaskName)) ||
                         p.Count == 2 && SameOwnerArg(p[0].ParameterType, SourceName) && CapabilityType(p[1].ParameterType, "System.Int16")),
-                    "Wait" => !value && p.Count == 0 && Ret("System.Void"),
+                    "Wait" => !value && (p.Count == 0 && Ret("System.Void") ||
+                        p.Count == 1 && CapabilityType(p[0].ParameterType, "System.Int32") && Ret("System.Boolean")),
                     "get_IsCompleted" or "get_IsCompletedSuccessfully" or "get_IsFaulted" or "get_IsCanceled" => p.Count == 0 && Ret("System.Boolean"),
                     "get_Status" => !value && p.Count == 0 && r.FullName == TaskStatusName && TaskContractType(r),
                     "get_Exception" => !value && p.Count == 0 && Ret("System.AggregateException"),

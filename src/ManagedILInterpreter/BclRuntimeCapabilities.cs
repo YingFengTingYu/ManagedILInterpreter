@@ -196,7 +196,11 @@ namespace ManagedILInterpreter
                 case "Assert": return true; // A detached guest cannot open a host assertion dialog or terminate the player.
                 case "QueueUserWorkItem":
                     ArgumentNullException.ThrowIfNull(args[0], "callBack");
-                    throw new PlatformNotSupportedException("The mod interpreter does not queue thread pool work.");
+                    var callback = (BclDelegate)args[0]!;
+                    object? state = args.Length == 2 ? args[1] : null;
+                    vm.PostContinuation(() => InvokeDelegate(vm, callback, [state]));
+                    result = true;
+                    return true;
                 case "IsComObject":
                     ArgumentNullException.ThrowIfNull(args[0], "o");
                     result = false; // The guest value model has no COM object representation.

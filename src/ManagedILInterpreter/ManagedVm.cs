@@ -75,14 +75,19 @@ namespace ManagedILInterpreter
             }
         }
 
+        private void BeginTurn()
+        {
+            started = Stopwatch.GetTimestamp();
+            instructions = 0;
+            stackBytes = 0;
+        }
+
         public object? Call(MethodReference method, GenericContext generics, object? target, object?[] args,
             bool virtualCall = false, TypeReference? constrained = null, MethodDefinition? reflectedDefinition = null)
         {
             if (depth == 0)
             {
-                started = Stopwatch.GetTimestamp();
-                instructions = 0;
-                stackBytes = 0;
+                BeginTurn();
             }
             if (depth >= limits.MaximumCallDepth)
             {
@@ -97,10 +102,6 @@ namespace ManagedILInterpreter
                 if (depth == 1)
                 {
                     RunPendingFinalizers();
-                    if (hostTasks.Count != 0)
-                    {
-                        PumpContinuations();
-                    }
                 }
 
                 List<TailCoercion>? coercions = null;
@@ -117,11 +118,6 @@ namespace ManagedILInterpreter
                             }
                         }
 
-                        if (depth == 1 && (continuations.Count != 0 || hostTasks.Count != 0))
-                        {
-                            PumpContinuations();
-                        }
-
                         return result;
                     }
                     transfer.Coercion?.Accumulate(coercions ??= []);
@@ -131,7 +127,6 @@ namespace ManagedILInterpreter
             }
             catch (Exception error) when (outermost)
             {
-                continuations.Clear();
                 PublishExceptionTrace(error);
                 throw;
             }

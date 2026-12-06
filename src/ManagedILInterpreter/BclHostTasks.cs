@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -45,22 +44,6 @@ namespace ManagedILInterpreter
                 }
             }
             return false;
-        }
-
-        private bool WaitForHostTask()
-        {
-            if (hostTasks.Count == 0 || OperatingSystem.IsBrowser())
-            {
-                return false;
-            }
-
-            var remaining = limits.MaximumDuration - Stopwatch.GetElapsedTime(started);
-            var timeout = (int)Math.Min(int.MaxValue, Math.Max(0, Math.Ceiling(remaining.TotalMilliseconds)));
-            if (timeout == 0 || Task.WaitAny(hostTasks.Select(work => work.Pending).ToArray(), timeout) < 0)
-            {
-                throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumDuration} waiting for a host operation.");
-            }
-            return true;
         }
 
         private void CloseHostTasks()

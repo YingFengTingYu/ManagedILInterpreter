@@ -6,7 +6,7 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
-        private readonly Queue<Action> continuations = new();
+        private readonly LinkedList<Action> continuations = new();
         private readonly Stack<Func<bool>> taskCompletionWork = new();
         private bool reenterTaskCompletionWork;
 
@@ -64,7 +64,9 @@ namespace ManagedILInterpreter
             }
         }
 
-        internal void PostContinuation(Action continuation)
+        internal void PostContinuation(Action continuation) => EnqueueWork(continuation);
+
+        internal LinkedListNode<Action> EnqueueWork(Action continuation)
         {
             Tick();
             if (continuations.Count >= 4096)
@@ -72,33 +74,41 @@ namespace ManagedILInterpreter
                 throw new VmLimitException("Mod continuation queue limit exceeded.");
             }
 
-            continuations.Enqueue(CaptureContinuationScope(continuation));
+            return continuations.AddLast(CaptureContinuationScope(continuation));
         }
 
         internal Action CaptureContinuationScope(Action continuation) => HostCallsSuppressed
             ? () => WithoutHostCalls(continuation) : continuation;
 
-        internal void PumpContinuations(Func<bool>? completed = null)
+        internal void ExecuteWork(LinkedListNode<Action> work)
         {
-            while (completed == null || !completed())
+            Tick();
+            continuations.Remove(work);
+            work.Value();
+        }
+
+        internal bool RunPendingWork(int maxCallbacks)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCallbacks);
+            if (depth != 0) throw new InvalidOperationException("Cannot pump a running guest call.");
+            BeginTurn();
+            depth++;
+            try
             {
-                if (!continuations.TryDequeue(out var next))
+                for (int i = 0; i < maxCallbacks; i++)
                 {
-                    if (SettleHostTask() || completed != null && WaitForHostTask())
-                    {
-                        continue;
-                    }
-
-                    if (completed != null)
-                    {
-                        throw new VmFaultException("This mod task has no runnable producer in the current session.");
-                    }
-
-                    return;
+                    if (SettleHostTask()) continue;
+                    if (continuations.First is not { } next) break;
+                    ExecuteWork(next);
                 }
-                Tick();
-                next();
+                return continuations.Count != 0 || hostTasks.Count != 0;
             }
+            catch (Exception error)
+            {
+                PublishExceptionTrace(error);
+                throw;
+            }
+            finally { depth--; }
         }
     }
 
@@ -254,11 +264,20 @@ namespace ManagedILInterpreter
                 return AggregateErrors(vm, null, errors);
             }
 
+            internal LinkedListNode<Action>? ScheduledWork { get; set; }
+            internal TaskStatus PendingStatus { get; set; } = TaskStatus.WaitingForActivation;
+
+            private void TryInline(ManagedVm vm)
+            {
+                if (ScheduledWork?.List != null) vm.ExecuteWork(ScheduledWork);
+            }
+
             public object? Read(ManagedVm vm, bool aggregate)
             {
                 if (!Completed)
                 {
-                    vm.PumpContinuations(() => Completed);
+                    TryInline(vm);
+                    if (!Completed) throw new PlatformNotSupportedException("The guest thread cannot block on an incomplete task.");
                 }
 
                 return ReadCompleted(vm, aggregate);
@@ -504,6 +523,11 @@ namespace ManagedILInterpreter
             {
                 bool wrapsValue = owner == ValueTaskName;
                 var returns = method.ReturnType;
+                if (name == "Run")
+                {
+                    result = QueueTask(vm, method, args);
+                    return true;
+                }
                 if (name is "WhenAll" or "WhenAny")
                 {
                     result = CombineTasks(vm, method, args);
@@ -553,7 +577,18 @@ namespace ManagedILInterpreter
                 switch (name)
                 {
                     case "get_Result": result = task.Read(vm, true); return true;
-                    case "Wait": task.Read(vm, true); return true;
+                    case "Wait":
+                        int timeout = args.Length == 0 ? Timeout.Infinite : (int)args[0]!;
+                        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, Timeout.Infinite, "millisecondsTimeout");
+                        if (timeout != Timeout.Infinite && !task.Completed)
+                        {
+                            vm.WaitForGuestTimeout(timeout);
+                            result = false;
+                            return true;
+                        }
+                        task.Read(vm, true);
+                        result = args.Length == 0 ? null : true;
+                        return true;
                     case "get_IsCompleted": result = task.Completed; return true;
                     case "get_IsCompletedSuccessfully": result = task.Succeeded; return true;
                     case "get_IsFaulted": result = task.Faults.Length != 0; return true;
@@ -561,7 +596,7 @@ namespace ManagedILInterpreter
                     case "get_AsyncState": result = task.AsyncState; return true;
                     case "get_CreationOptions": result = (int)task.CreationOptions; return true;
                     case "get_Status":
-                        result = (int)(!task.Completed ? TaskStatus.WaitingForActivation : task.Canceled ? TaskStatus.Canceled :
+                        result = (int)(!task.Completed ? task.PendingStatus : task.Canceled ? TaskStatus.Canceled :
                         task.Faults.Length != 0 ? TaskStatus.Faulted : TaskStatus.RanToCompletion); return true;
                     case "get_Exception": result = task.GetAggregateException(vm); return true;
                     case "GetAwaiter": case "ConfigureAwait": result = new GuestAwaitable(method.ReturnType, task, null); return true;
