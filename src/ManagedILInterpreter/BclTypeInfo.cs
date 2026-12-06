@@ -66,7 +66,7 @@ namespace ManagedILInterpreter
                     return true;
                 case "IsAssignableFrom" when site.Parameters is [var other] && ReflectionType(other.ParameterType, TypeInfoName) &&
                     ReflectionType(site.ReturnType, "System.Boolean"):
-                    result = args[0] is BclType candidate && vm.IsGuestAssignable(candidate.Metadata, typeMetadata);
+                    result = args[0] is BclType candidate && vm.IsGuestAssignable(candidate.Metadata, typeMetadata, frameworkMetadata: true);
                     return true;
                 default:
                     return TryDeclaredTypeMember(vm, site, typeMetadata, args, out result);

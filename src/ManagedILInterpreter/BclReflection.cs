@@ -412,8 +412,8 @@ namespace ManagedILInterpreter
                     case "IsSubclassOf" when args is [BclType requested]:
                         result = vm.IsStrictSubclass(type, requested.Metadata); return true;
                     case "IsSubclassOf" when args is [null]: throw new ArgumentNullException("type");
-                    case "IsAssignableFrom" when args is [BclType actual]: result = vm.IsGuestAssignable(actual.Metadata, type); return true;
-                    case "IsAssignableTo" when args is [BclType requestedType]: result = vm.IsGuestAssignable(type, requestedType.Metadata); return true;
+                    case "IsAssignableFrom" when args is [BclType actual]: result = vm.IsGuestAssignable(actual.Metadata, type, frameworkMetadata: true); return true;
+                    case "IsAssignableTo" when args is [BclType requestedType]: result = vm.IsGuestAssignable(type, requestedType.Metadata, frameworkMetadata: true); return true;
                     case "IsAssignableFrom" or "IsAssignableTo" when args is [null]: result = false; return true;
                     case "get_StructLayoutAttribute" when definition != null || type is TypeSpecification or GenericParameter:
                         result = GuestLayout(vm, definition); return true;

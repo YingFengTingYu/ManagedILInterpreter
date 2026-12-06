@@ -4,17 +4,18 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
-        private readonly Dictionary<(string Actual, string Expected), bool> assignability = [];
+        private readonly Dictionary<(string Actual, string Expected, bool FrameworkMetadata), bool> assignability = [];
 
-        internal bool IsGuestAssignable(TypeReference actual, TypeReference expected)
+        internal bool IsGuestAssignable(TypeReference actual, TypeReference expected, bool frameworkMetadata = false)
         {
+            frameworkMetadata |= ManagedBcl.IsNumericInterface(expected);
             if (actual.ContainsGenericParameter || expected.ContainsGenericParameter)
             {
-                return Assignable(actual, expected, 0, frameworkMetadata: ManagedBcl.IsNumericInterface(expected));
+                return Assignable(actual, expected, 0, frameworkMetadata);
             }
 
-            var key = (TypeKey(actual), TypeKey(expected));
-            if (key.Item1 == key.Item2)
+            var key = (Actual: TypeKey(actual), Expected: TypeKey(expected), FrameworkMetadata: frameworkMetadata);
+            if (key.Actual == key.Expected)
             {
                 return true;
             }
@@ -24,7 +25,7 @@ namespace ManagedILInterpreter
                 return known;
             }
 
-            bool result = Assignable(actual, expected, 0, frameworkMetadata: ManagedBcl.IsNumericInterface(expected));
+            bool result = Assignable(actual, expected, 0, frameworkMetadata);
             if (assignability.Count < 4096)
             {
                 assignability.Add(key, result);
