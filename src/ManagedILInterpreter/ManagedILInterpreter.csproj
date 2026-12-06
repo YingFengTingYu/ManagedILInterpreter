@@ -12,7 +12,7 @@
         <ProjectReference Include="../../tools/ManagedILInterpreter.Bindings/ManagedILInterpreter.Bindings.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" />
         <ProjectReference Include="../../tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" OutputItemType="_WindFrameworkCatalogTool" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeFrameworkVersion;UseAppHost" />
         <None Include="../../README.md" Pack="true" PackagePath="/" />
-        <None Include="../../licenses/**/*" Pack="true" PackagePath="licenses/%(RecursiveDir)" />
+        <None Include="../../licenses/**/*" Pack="true" PackagePath="licenses/" />
         <AdditionalFiles Include="BclBindings.txt" />
         <PackageReference Include="Mono.Cecil" Version="0.11.6" />
         <PackageReference Include="System.Formats.Nrbf" Version="10.0.15" />
