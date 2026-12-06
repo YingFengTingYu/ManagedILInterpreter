@@ -1,0 +1,50 @@
+name: Verify interpreter
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  smoke:
+    name: Package smoke tests
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+          skip-lts-prepass: true
+      - name: Verify the package on managed .NET and Windows x64 NativeAOT
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = '0.1.0-smoke.' + [DateTime]::UtcNow.Ticks
+          $feed = 'artifacts/smoke-feed'
+          dotnet pack ./src/ManagedILInterpreter -c Release "-p:PackageVersion=$version" -o $feed
+          ./tests/ManagedILInterpreter.Smoke/verify.ps1 -Version $version -Feed $feed
+
+  shop:
+    name: Shop CLR comparison
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.404
+            11.0.100
+          skip-lts-prepass: true
+      - name: Compare Windows players with the desktop CLR
+        run: ./examples/Shop/verify.ps1 -Platforms managed,win-x64,win-x86
