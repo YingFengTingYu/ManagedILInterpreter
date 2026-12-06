@@ -39,9 +39,9 @@ Console.WriteLine(sum); // 42
 
 Include private dependencies in the same dictionary, keyed by package-relative path. The session takes a snapshot of the files. Each session has its own guest statics and executes one call at a time.
 
-`InvokeStatic` accepts public static, non-generic methods. Arguments and results can be strings, booleans, signed or unsigned 8-, 16-, 32- or 64-bit integers, `float`, or `double`. A `void` method returns `null`. The default budget per outermost call is one million instructions, one second and a maximum call depth of 256. Pass an `IlLimits` to `Load` to change it.
+`InvokeStatic` accepts public static, non-generic methods. Arguments and results can be strings, booleans, signed or unsigned 8-, 16-, 32- or 64-bit integers, `float`, `double`, `decimal`, byte arrays, or enums with matching type, assembly identity and underlying type. Byte arrays are copied on input and output. Repeated references to one input array share the guest copy. Use `session.CreateInstance(typeName, parameterTypes, arguments)` for a concrete non-generic guest class and call `handle.Invoke(methodName, returnType, parameterTypes, arguments)`. Dispose the handle to release its reference. Disposing the session invalidates every handle. A `void` method returns `null`. The default budget per outermost call is one million instructions, one second and a maximum call depth of 256. Pass an `IlLimits` to `Load` to change it.
 
-Call `IlSession.Inspect(package, options, libraries)` before loading a package to obtain public static signatures,
+Call `IlSession.Inspect(package, options, libraries)` before loading a package to obtain public entry signatures,
 their host-callability, private dependency edges with requested and supplied identities, and known compatibility
 issues. Inspection uses package metadata and the reachable-method checks without running guest initializers.
 Dynamic dispatch and reflected calls can require additional checks at execution time.

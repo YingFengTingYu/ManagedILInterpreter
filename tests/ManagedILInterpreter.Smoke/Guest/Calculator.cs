@@ -5,6 +5,14 @@ public static class Calculator
     private static int count;
     public static int Add(int left, int right) => PrivateLibrary.Operations.Sum(left, right);
     public static string Add(string? left, string? right) => left + right;
+    public static byte[]? Bytes(byte[]? first, byte[]? second)
+    {
+        if (first != null) first[0]++;
+        return second;
+    }
+    public static decimal Price(decimal value) => value + 0.25m;
+    public static DayOfWeek Day(DayOfWeek value) => value;
+    public static PrivateLibrary.Flag Flag(PrivateLibrary.Flag value) => value;
     public static string HostFile() => System.IO.File.ReadAllText("missing");
     public static int Next() => ++count;
     public static void Reset() => count = 0;
@@ -14,4 +22,9 @@ public static class Calculator
         for (int i = 0; i <= maximum; i++) sum += i;
         return sum;
     }
+}
+
+public class Counter(int value)
+{
+    public int Increment(int by) => value += by;
 }

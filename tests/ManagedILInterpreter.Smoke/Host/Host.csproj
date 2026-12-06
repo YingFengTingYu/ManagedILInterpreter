@@ -7,6 +7,7 @@
         <IsPackable>false</IsPackable>
     </PropertyGroup>
     <ItemGroup>
+        <ProjectReference Include="../Arithmetic/Arithmetic.csproj" />
         <PackageReference Include="ManagedILInterpreter" Version="[$(CorePackageVersion)]" />
     </ItemGroup>
 </Project>

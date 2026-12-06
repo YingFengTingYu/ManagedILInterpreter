@@ -3,7 +3,10 @@ using Mono.Cecil;
 namespace ManagedILInterpreter;
 
 public sealed record IlDependency(string Requester, string Requested, string? Supplied, string? PackagePath);
-public sealed record IlEntryMethod(string Signature, bool Callable);
+public sealed record IlEntryMethod(string Signature, bool Callable)
+{
+    public bool IsStatic { get; init; }
+}
 public sealed record IlCompatibilityIssue(string Source, string Message);
 
 public sealed class IlCompatibilityReport
@@ -19,7 +22,8 @@ public sealed class IlCompatibilityReport
 
     internal void AddDependency(AssemblyDefinition requester, AssemblyNameReference requested, AssemblyDefinition? supplied, string? path)
         => dependencies.Add(new(requester.Name.FullName, requested.FullName, supplied?.Name.FullName, path));
-    internal void AddMethod(string signature, bool callable) => methods.Add(new(signature, callable));
+    internal void AddMethod(MethodDefinition method, bool callable) =>
+        methods.Add(new(method.FullName, callable) { IsStatic = method.IsStatic });
     internal void AddIssue(string source, string message) => issues.Add(new(source, message));
 }
 
@@ -40,22 +44,28 @@ public sealed partial class IlSession
             foreach (var type in module.GetTypes())
             foreach (var method in type.Methods)
             {
-                if (!method.IsPublic || !method.IsStatic || method.IsConstructor) continue;
-                bool callable = method.HasBody && !method.HasGenericParameters && !type.HasGenericParameters &&
-                    method.CallingConvention == MethodCallingConvention.Default &&
-                    (Matches(method.ReturnType, typeof(void)) || CanExpose(method.ReturnType)) &&
-                    method.Parameters.All(p => CanExpose(p.ParameterType));
-                report.AddMethod(method.FullName, callable);
-                if (!callable) continue;
-                try { vm.CheckReachableMethods([method], report); }
+                if (!method.IsPublic || method.IsStatic && method.IsConstructor) continue;
+                bool callable = false;
+                try
+                {
+                    callable = method.HasBody && !method.HasGenericParameters && !type.HasGenericParameters &&
+                        method.CallingConvention == MethodCallingConvention.Default &&
+                        (method.IsStatic || type.IsClass && !type.IsValueType && !type.IsAbstract &&
+                            type.BaseType?.FullName != "System.MulticastDelegate") &&
+                        (Matches(vm, method.ReturnType, typeof(void)) || CanExpose(vm, method.ReturnType)) &&
+                        method.Parameters.All(p => CanExpose(vm, p.ParameterType));
+                    if (callable) vm.CheckReachableMethods([method], report);
+                }
                 catch (Exception error) when (InspectionError(error)) { report.AddIssue(method.FullName, error.Message); }
+                report.AddMethod(method, callable);
             }
         }
         catch (Exception error) when (InspectionError(error)) { report.AddIssue(package.EntryPoint, error.Message); }
         return report;
     }
 
-    private static bool CanExpose(TypeReference type) => BoundaryTypes.Any(t => Matches(type, t));
+    private static bool CanExpose(ManagedVm vm, TypeReference type) =>
+        BoundaryTypes.Any(t => Matches(vm, type, t)) || EnumDefinition(vm, type) != null;
     private static bool InspectionError(Exception error) =>
         error is VmFaultException or VmLimitException or InvalidDataException or BadImageFormatException or IOException
             or NotSupportedException or ArgumentException or OverflowException;

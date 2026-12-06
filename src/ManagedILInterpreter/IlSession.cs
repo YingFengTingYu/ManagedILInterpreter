@@ -50,51 +50,109 @@ public sealed partial class IlSession : IDisposable
     /// <summary>Calls an exact public static, non-generic method in the entry DLL. Void returns null.</summary>
     public object? InvokeStatic(string typeName, string methodName, Type returnType, Type[] parameterTypes, params object?[] arguments)
     {
-        ArgumentException.ThrowIfNullOrEmpty(typeName);
-        ArgumentException.ThrowIfNullOrEmpty(methodName);
-        ArgumentNullException.ThrowIfNull(returnType);
+        lock (gate)
+        {
+            var vm = Runtime;
+            var owner = EntryType(typeName);
+            return InvokeMember(vm, owner, null, methodName, returnType, parameterTypes, arguments);
+        }
+    }
+
+    private ManagedVm Runtime => runtime ?? throw new ObjectDisposedException(nameof(IlSession));
+
+    private TypeDefinition EntryType(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return entry!.Modules.Select(m => m.GetType(name)).FirstOrDefault(t => t != null)
+            ?? throw new TypeLoadException($"Type '{name}' was not found in '{entry.Name.Name}'.");
+    }
+
+    private object? InvokeMember(ManagedVm vm, TypeDefinition owner, GuestObject? receiver, string name,
+        Type resultType, Type[] parameterTypes, object?[] arguments, bool construct = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(resultType);
         ArgumentNullException.ThrowIfNull(parameterTypes);
         ArgumentNullException.ThrowIfNull(arguments);
         if (arguments.Length != parameterTypes.Length)
             throw new ArgumentException("The argument count must match the parameter signature.", nameof(arguments));
-        if (returnType != typeof(void) && !ScalarType(returnType))
-            throw new ArgumentException("Expected a scalar, string or void return type.", nameof(returnType));
+        if (resultType != typeof(void) && !BoundaryType(resultType))
+            throw new ArgumentException("Unsupported boundary return type.", nameof(resultType));
 
-        lock (gate)
+        var signature = (Type[])parameterTypes.Clone();
+        var values = (object?[])arguments.Clone();
+        for (int i = 0; i < signature.Length; i++)
         {
-            ObjectDisposedException.ThrowIf(runtime == null, this);
-            var vm = runtime;
-            var values = (object?[])arguments.Clone();
-            var signature = (Type[])parameterTypes.Clone();
-            for (int i = 0; i < signature.Length; i++)
-            {
-                var type = signature[i];
-                if (!ScalarType(type) || (values[i] is null ? type != typeof(string) : values[i]!.GetType() != type))
-                    throw new ArgumentException($"Argument {i} must match its declared scalar or string type.", nameof(arguments));
-            }
-            var owner = entry!.Modules.Select(module => module.GetType(typeName)).FirstOrDefault(type => type != null)
-                ?? throw new TypeLoadException($"Type '{typeName}' was not found in '{entry.Name.Name}'.");
-            var method = owner.Methods.SingleOrDefault(m => m.Name == methodName && m.IsPublic && m.IsStatic && m.HasBody &&
-                !m.IsConstructor && !m.HasGenericParameters && !m.DeclaringType.HasGenericParameters &&
-                m.CallingConvention == MethodCallingConvention.Default && Matches(m.ReturnType, returnType) &&
-                m.Parameters.Count == signature.Length && m.Parameters.Select((p, i) => Matches(p.ParameterType, signature[i])).All(match => match))
-                ?? throw new MissingMethodException(typeName, methodName);
-            if (!prepared.Contains(method))
-            {
-                vm.CheckReachableMethods([method]);
-                prepared.Add(method);
-            }
-            return vm.Boundary(vm.Call(method, GenericContext.Empty, null, values));
+            var type = signature[i];
+            if (type == null || !BoundaryType(type) || (values[i] == null ? type.IsValueType : values[i]!.GetType() != type))
+                throw new ArgumentException($"Argument {i} does not match its boundary type.", nameof(arguments));
         }
+
+        var seen = new HashSet<TypeDefinition>();
+        MethodDefinition? method = null;
+        for (TypeDefinition? current = owner; current != null && seen.Add(current);)
+        {
+            method = current.Methods.SingleOrDefault(m => m.Name == name && m.IsPublic && m.HasBody &&
+                m.IsStatic == (receiver == null && !construct) && m.IsConstructor == construct &&
+                !m.HasGenericParameters && !current.HasGenericParameters && m.CallingConvention == MethodCallingConvention.Default &&
+                Matches(vm, m.ReturnType, resultType) && m.Parameters.Count == signature.Length &&
+                m.Parameters.Select((p, i) => Matches(vm, p.ParameterType, signature[i])).All(ok => ok));
+            if (method != null || receiver == null || current.BaseType == null) break;
+            current = vm.FindGuestType(current.BaseType);
+        }
+        if (method == null) throw new MissingMethodException(owner.FullName, name);
+        if (!prepared.Contains(method))
+        {
+            vm.CheckReachableMethods([method]);
+            prepared.Add(method);
+        }
+
+        Dictionary<byte[], byte[]>? arrays = null;
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i] is byte[] bytes)
+            {
+                arrays ??= new();
+                if (!arrays.TryGetValue(bytes, out var copy))
+                {
+                    copy = (byte[])vm.NewArray(method.Module.TypeSystem.Byte, GenericContext.Empty, bytes.Length);
+                    bytes.CopyTo(copy, 0);
+                    arrays.Add(bytes, copy);
+                }
+                values[i] = copy;
+            }
+            else if (values[i] is Enum number)
+                values[i] = Convert.ChangeType(number, Enum.GetUnderlyingType(signature[i]), System.Globalization.CultureInfo.InvariantCulture);
+        }
+        if (construct) return vm.NewObject(method, GenericContext.Empty, values);
+        var result = vm.Call(method, GenericContext.Empty, receiver, values);
+        if (result is byte[] output) return output.Clone();
+        if (result is decimal) return result;
+        if (resultType.IsEnum) return Enum.ToObject(resultType, result is GuestEnum e ? e.Value : result!);
+        return vm.Boundary(result);
     }
 
-    private static bool Matches(TypeReference type, Type declared) => type is not TypeSpecification &&
-        type.FullName == declared.FullName && PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
+    private static bool Matches(ManagedVm vm, TypeReference type, Type declared)
+    {
+        if (type is ArrayType array)
+            return declared == typeof(byte[]) && array.IsVector && Matches(vm, array.ElementType, typeof(byte));
+        if (type is TypeSpecification || type.FullName.Replace('/', '+') != declared.FullName) return false;
+        if (!declared.IsEnum) return PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
+        var definition = EnumDefinition(vm, type);
+        return definition != null &&
+            string.Equals(definition.Module.Assembly.Name.FullName, declared.Assembly.FullName, StringComparison.OrdinalIgnoreCase) &&
+            definition.Fields.FirstOrDefault(f => !f.IsStatic)?.FieldType.FullName == Enum.GetUnderlyingType(declared).FullName;
+    }
+
+    private static TypeDefinition? EnumDefinition(ManagedVm vm, TypeReference type) =>
+        type.IsValueType && (vm.FindGuestType(type) ?? ManagedBcl.FrameworkTypeDefinition(type)) is { IsEnum: true } definition
+            ? definition : null;
 
     private static readonly Type[] BoundaryTypes = [typeof(string), typeof(bool), typeof(byte), typeof(sbyte),
-        typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double)];
+        typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double),
+        typeof(decimal), typeof(byte[])];
 
-    private static bool ScalarType(Type type) => Array.IndexOf(BoundaryTypes, type) >= 0;
+    private static bool BoundaryType(Type type) => type.IsEnum || Array.IndexOf(BoundaryTypes, type) >= 0;
 
     public void Dispose()
     {
@@ -105,6 +163,7 @@ public sealed partial class IlSession : IDisposable
             runtime = null;
             entry = null;
             prepared.Clear();
+            instances.Clear();
             vm.Dispose();
         }
     }
