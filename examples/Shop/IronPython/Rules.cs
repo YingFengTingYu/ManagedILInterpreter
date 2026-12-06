@@ -13,7 +13,8 @@ public static class Rules
     {
         var engine = Python.CreateEngine(new Dictionary<string, object>
         {
-            ["NoSite"] = true, ["CompilationThreshold"] = int.MaxValue, ["Interpreted"] = true
+            // This package ships its own modules and uses IronPython's built-in importer.
+            ["NoSite"] = true, ["NoImportLib"] = true, ["CompilationThreshold"] = int.MaxValue, ["Interpreted"] = true
         });
         engine.SetSearchPaths(new[] { Directory.GetCurrentDirectory() });
         return engine;
