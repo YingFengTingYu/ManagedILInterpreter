@@ -7,4 +7,6 @@ long ReadPrivateBytes()
     process.Refresh();
     return process.PrivateMemorySize64;
 }
-Console.Write(ReplayMeasurement.Run(workload, "private", ReadPrivateBytes));
+DateTime processStart = process.StartTime.ToUniversalTime();
+Console.Write(ReplayMeasurement.Run(workload, "private", ReadPrivateBytes,
+    () => (DateTime.UtcNow - processStart).TotalMilliseconds));

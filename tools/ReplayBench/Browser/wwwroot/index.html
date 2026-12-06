@@ -5,7 +5,10 @@
 try {
     const { dotnet } = await import('./_framework/dotnet.js');
     const runtime = await dotnet.create();
-    runtime.setModuleImports('replay', { linearBytes: () => runtime.localHeapViewU8().byteLength });
+    runtime.setModuleImports('replay', {
+        linearBytes: () => runtime.localHeapViewU8().byteLength,
+        navigationMilliseconds: () => performance.now()
+    });
     await runtime.runMain('Browser.dll', [location.origin]);
 } catch (error) {
     await fetch('/result', { method: 'POST', body: String(error) });
