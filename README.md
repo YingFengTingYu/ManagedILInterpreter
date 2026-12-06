@@ -80,6 +80,11 @@ settles its task immediately and queues its awaiting code. A guest can schedule 
 `CancellationTokenSource.CancelAfter` with either duration type. `Timeout.Infinite`
 disables the countdown. `TryReset` and disposal also disarm a pending cancellation.
 
+The 16 `Task.Factory.StartNew` overloads on the default factory accept `Action` or
+`Func<TResult>`, optional state, cancellation tokens, creation options and the default
+scheduler. An async delegate returns a nested task. `LongRunning` work stays on the
+guest thread and a parent waits for attached children unless it used `DenyChildAttach`.
+
 Completed tasks support synchronous waits. An infinite wait on a directly scheduled
 delegate can execute it inline. Waiting indefinitely on a pending promise or on the
 proxy returned by `Task.Run(Func<Task>)` raises `PlatformNotSupportedException`.

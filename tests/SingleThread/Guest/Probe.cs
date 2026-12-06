@@ -1,6 +1,6 @@
 namespace SchedulingGuest;
 
-public static class Probe
+public static partial class Probe
 {
     private static int thread;
     private static string trace;

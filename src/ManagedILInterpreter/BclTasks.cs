@@ -133,6 +133,7 @@ namespace ManagedILInterpreter
             internal TaskService? Clock;
             internal TaskService? Factory;
             internal TaskService? Scheduler;
+            internal GuestTask? Executing;
         }
         private static readonly ConditionalWeakTable<ManagedVm, TaskServices> Services = new();
 
@@ -324,6 +325,7 @@ namespace ManagedILInterpreter
                 {
                     if (aggregate)
                     {
+                        if (parent != null && Services.GetOrCreateValue(vm).Executing == parent) observedByParent = true;
                         throw GetAggregateException(vm)!;
                     }
 
@@ -492,16 +494,15 @@ namespace ManagedILInterpreter
                 result = Services.GetOrCreateValue(vm).Factory ??= new TaskService(method.ReturnType);
                 return true;
             }
-            if (owner == Tasks + "TaskScheduler" && name == "get_Default")
+            if (owner == Tasks + "TaskScheduler" && name is "get_Default" or "get_Current")
             {
                 result = Services.GetOrCreateValue(vm).Scheduler ??= new TaskService(method.ReturnType);
                 return true;
             }
             if (owner == Tasks + "TaskFactory" && name == "StartNew" && target is TaskService)
             {
-                ArgumentNullException.ThrowIfNull(args[0], "function");
-                ArgumentNullException.ThrowIfNull(args[4], "scheduler");
-                throw new PlatformNotSupportedException("The mod session does not provide a thread pool.");
+                result = StartFactoryTask(vm, method, args);
+                return true;
             }
             if (owner == SourceCoreName && target is ValueTaskSourceCore core) return core.Invoke(vm, method, args, out result);
             if (IsTaskCompletionSourceApi(method))

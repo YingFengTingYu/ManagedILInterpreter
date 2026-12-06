@@ -52,7 +52,12 @@ internal static partial class ManagedBcl
             try
             {
                 using var boundary = new IlMachine.ExceptionBoundary();
-                value = InvokeDelegate(vm, callback, arguments);
+                var services = Services.GetOrCreateValue(vm);
+                var previous = services.Executing;
+                // The underlying task of a Task.Run async proxy always denies child attachment.
+                services.Executing = unwrap ? null : task;
+                try { value = InvokeDelegate(vm, callback, arguments); }
+                finally { services.Executing = previous; }
             }
             catch (Exception error) when (IlMachine.Catchable(error))
             {
@@ -60,11 +65,11 @@ internal static partial class ManagedBcl
                 var failure = cause is GuestException guest ? guest.Value : cause;
                 bool canceled = CancellationError(failure) is { } cancellation &&
                     (unwrap || CancellationRequested(token) && Equals(token, CancellationErrorToken(cancellation)));
-                task.Finish(vm, null, failure, canceled);
+                task.FinishDelegate(vm, null, failure, canceled);
                 return;
             }
 
-            if (!unwrap) task.Finish(vm, CopyTaskResult(vm, task.Type, value), null);
+            if (!unwrap) task.FinishDelegate(vm, CopyTaskResult(vm, task.Type, value), null, false);
             else if (value == null) task.FinishCanceled(vm, CancellationToken.None);
             else if (value is GuestTask inner)
             {
@@ -72,7 +77,7 @@ internal static partial class ManagedBcl
                 else inner.ObserveCompletion(completed => task.CopyCompletionFrom(vm, completed));
             }
             else throw new VmFaultException("Expected a task from a scheduled async delegate.");
-        }, preferLocal: true);
+        }, preferLocal: (task.CreationOptions & TaskCreationOptions.PreferFairness) == 0);
         // Only a directly scheduled delegate is eligible for synchronous inlining.
         if (!unwrap)
         {

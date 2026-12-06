@@ -131,7 +131,9 @@ namespace ManagedILInterpreter
 
                 object? state = args.Length > (hasOptions ? 1 : 0) ? args[0] : null;
                 bool inlineAwaiters = (options & TaskCreationOptions.RunContinuationsAsynchronously) == 0;
-                result = new GuestCompletionSource(type, new GuestTask(TaskType(type), state, options, inlineAwaiters));
+                var promise = new GuestTask(TaskType(type), state, options, inlineAwaiters);
+                promise.AttachToCurrentParent(vm);
+                result = new GuestCompletionSource(type, promise);
                 return true;
             }
             if (target is not GuestCompletionSource source)

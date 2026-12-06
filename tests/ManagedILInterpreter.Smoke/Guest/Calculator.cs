@@ -15,6 +15,18 @@ public static class Calculator
         int thread = Environment.CurrentManagedThreadId;
         return await Task.Run(() => thread == Environment.CurrentManagedThreadId ? Add(left, right) : -1);
     }
+    public static async Task<int> TimedFactory(int value)
+    {
+        using var source = new CancellationTokenSource();
+        var wait = Task.Delay(Timeout.Infinite, source.Token);
+        source.CancelAfter(1);
+        try { await wait; }
+        catch (OperationCanceledException error) when (error.CancellationToken == source.Token)
+        {
+            return await Task.Factory.StartNew(state => (int)state! + 1, value);
+        }
+        return -1;
+    }
     public static decimal Price(decimal value) => value + 0.25m;
     public static DayOfWeek Day(DayOfWeek value) => value;
     public static PrivateLibrary.Flag Flag(PrivateLibrary.Flag value) => value;

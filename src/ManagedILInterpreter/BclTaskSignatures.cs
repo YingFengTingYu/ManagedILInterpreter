@@ -55,17 +55,9 @@ namespace ManagedILInterpreter
                 (generic == null || value is GenericInstanceType { GenericArguments.Count: 1 } instance && Slot(instance.GenericArguments[0]));
             bool NoArgs() => p.Count == 0 && arity == 0;
             if (owner == Tasks + "TaskScheduler")
-                return method.Name == "get_Default" && !method.HasThis && NoArgs() && Matches(r, type);
+                return method.Name is "get_Default" or "get_Current" && !method.HasThis && NoArgs() && Matches(r, type);
             if (owner == Tasks + "TaskFactory")
-                return method.HasThis && method.Name == "StartNew" && arity == 1 && p.Count == 5 &&
-                    r is GenericInstanceType { GenericArguments: [var resultType] } taskResult &&
-                    OpenName(taskResult) == TaskName + "`1" && TaskContractType(taskResult) && MethodSlot(resultType, 0) &&
-                    p[0].ParameterType is GenericInstanceType { GenericArguments: [var stateType, var functionResult] } function &&
-                    OpenName(function) == "System.Func`2" && ScalarPlatformType(function.ElementType) &&
-                    stateType.MetadataType == MetadataType.Object && MethodSlot(functionResult, 0) &&
-                    p[1].ParameterType.MetadataType == MetadataType.Object && IsCancellationToken(p[2].ParameterType) &&
-                    p[3].ParameterType.FullName == Tasks + "TaskCreationOptions" && TaskContractType(p[3].ParameterType) &&
-                    p[4].ParameterType.FullName == Tasks + "TaskScheduler" && TaskContractType(p[4].ParameterType);
+                return IsStartNewSignature(method);
             if (owner == IteratorBuilderName)
             {
                 return method.Name switch

@@ -25,6 +25,7 @@ if (!report.Dependencies.Any(d => d.Requested.StartsWith("Arithmetic,") && d.Pac
 using var first = IlSession.Load("Guest.dll", files);
 using var second = IlSession.Load("Guest.dll", files);
 Equal(42, await first.InvokeStaticAsync(owner, "AddAsync", typeof(int), [typeof(int), typeof(int)], [40, 2]));
+Equal(42, await first.InvokeStaticAsync(owner, "TimedFactory", typeof(int), [typeof(int)], [41]));
 byte[] buffer = [40];
 var copied = (byte[])first.InvokeStatic(owner, "Bytes", typeof(byte[]), [typeof(byte[]), typeof(byte[])], buffer, buffer)!;
 Equal((byte)41, copied[0]);
