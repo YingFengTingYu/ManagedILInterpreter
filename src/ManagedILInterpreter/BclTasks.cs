@@ -66,7 +66,9 @@ namespace ManagedILInterpreter
 
         internal void PostContinuation(Action continuation) => EnqueueWork(continuation);
 
-        internal LinkedListNode<Action> EnqueueWork(Action continuation)
+        private bool dispatchingWork;
+
+        internal LinkedListNode<Action> EnqueueWork(Action continuation, bool preferLocal = false)
         {
             Tick();
             if (continuations.Count >= 4096)
@@ -74,7 +76,8 @@ namespace ManagedILInterpreter
                 throw new VmLimitException("Mod continuation queue limit exceeded.");
             }
 
-            var work = continuations.AddLast(CaptureContinuationScope(continuation));
+            var callback = CaptureContinuationScope(continuation);
+            var work = preferLocal && dispatchingWork ? continuations.AddFirst(callback) : continuations.AddLast(callback);
             SignalWork();
             return work;
         }
@@ -95,6 +98,7 @@ namespace ManagedILInterpreter
             if (depth != 0) throw new InvalidOperationException("Cannot pump a running guest call.");
             BeginTurn();
             depth++;
+            dispatchingWork = true;
             try
             {
                 for (int i = 0; i < maxCallbacks; i++)
@@ -110,7 +114,7 @@ namespace ManagedILInterpreter
                 PublishExceptionTrace(error);
                 throw;
             }
-            finally { depth--; }
+            finally { dispatchingWork = false; depth--; }
         }
     }
 
@@ -267,6 +271,7 @@ namespace ManagedILInterpreter
                 return AggregateErrors(vm, null, errors);
             }
 
+            internal Action? StartAction { get; set; }
             internal LinkedListNode<Action>? ScheduledWork { get; set; }
             internal TaskStatus PendingStatus { get; set; } = TaskStatus.WaitingForActivation;
 
@@ -572,6 +577,15 @@ namespace ManagedILInterpreter
             }
             if (owner is TaskName or TaskName + "`1")
             {
+                if (construct && name == ".ctor")
+                {
+                    var action = args[0] as BclDelegate ?? throw new ArgumentNullException("action");
+                    var created = new GuestTask(type, args.Length == 2 ? args[1] : null, inlineAwaiters: true)
+                        { PendingStatus = TaskStatus.Created };
+                    created.StartAction = () => ScheduleTask(vm, created, action, args.Length == 2 ? [args[1]] : [], CancellationToken.None, false);
+                    result = created;
+                    return true;
+                }
                 if (target is not GuestTask task)
                 {
                     return false;
@@ -579,6 +593,11 @@ namespace ManagedILInterpreter
 
                 switch (name)
                 {
+                    case "Start":
+                        var start = task.StartAction ?? throw new InvalidOperationException("This task cannot be started.");
+                        start();
+                        task.StartAction = null;
+                        return true;
                     case "get_Result": result = task.Read(vm, true); return true;
                     case "Wait":
                         int timeout = args.Length == 0 ? Timeout.Infinite : (int)args[0]!;

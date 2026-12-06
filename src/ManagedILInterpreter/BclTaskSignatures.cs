@@ -160,6 +160,11 @@ namespace ManagedILInterpreter
                 bool value = owner.StartsWith(ValueTaskName, StringComparison.Ordinal);
                 return method.Name switch
                 {
+                    ".ctor" when owner == TaskName => Ret("System.Void") &&
+                        (p.Count == 1 && CapabilityType(p[0].ParameterType, "System.Action") ||
+                         p.Count == 2 && CapabilityType(p[1].ParameterType, "System.Object") &&
+                         IsFrameworkGeneric(p[0].ParameterType, "System.Action`1", type.Module.TypeSystem.Object)),
+                    "Start" => owner == TaskName && p.Count == 0 && Ret("System.Void"),
                     ".ctor" => value && Ret("System.Void") && (p.Count == 1 &&
                         (Slot(p[0].ParameterType) || SameOwnerArg(p[0].ParameterType, TaskName)) ||
                         p.Count == 2 && SameOwnerArg(p[0].ParameterType, SourceName) && CapabilityType(p[1].ParameterType, "System.Int16")),

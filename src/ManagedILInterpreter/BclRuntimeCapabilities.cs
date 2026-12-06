@@ -56,6 +56,16 @@ namespace ManagedILInterpreter
 
             if (method is GenericInstanceMethod generic)
             {
+                if (method.Name == "QueueUserWorkItem" && !method.HasThis && method.CallingConvention == MethodCallingConvention.Generic &&
+                    generic.ElementMethod.GenericParameters.Count == 1 && generic.GenericArguments.Count == 1 &&
+                    CapabilityType(method.DeclaringType, "System.Threading.ThreadPool", "System.Threading.ThreadPool") &&
+                    CapabilityType(method.ReturnType, "System.Boolean") && method.Parameters is [var callback, var state, var local])
+                {
+                    return (state.ParameterType is GenericParameter { Type: GenericParameterType.Method, Position: 0 } ||
+                            Matches(state.ParameterType, generic.GenericArguments[0])) &&
+                        IsFrameworkGeneric(callback.ParameterType, "System.Action`1", state.ParameterType) &&
+                        CapabilityType(local.ParameterType, "System.Boolean");
+                }
                 if (method.Name != "SkipInit" || method.HasThis || method.CallingConvention != MethodCallingConvention.Generic ||
                     !CapabilityType(method.DeclaringType, "System.Runtime.CompilerServices.Unsafe", "System.Runtime.CompilerServices.Unsafe") ||
                     !CapabilityType(method.ReturnType, "System.Void") || generic.ElementMethod.GenericParameters.Count != 1 ||
@@ -197,8 +207,8 @@ namespace ManagedILInterpreter
                 case "QueueUserWorkItem":
                     ArgumentNullException.ThrowIfNull(args[0], "callBack");
                     var callback = (BclDelegate)args[0]!;
-                    object? state = args.Length == 2 ? args[1] : null;
-                    vm.PostContinuation(() => InvokeDelegate(vm, callback, [state]));
+                    object? state = args.Length >= 2 ? args[1] : null;
+                    vm.EnqueueWork(() => InvokeDelegate(vm, callback, [state]), preferLocal: args.Length == 3 && args[2] is true);
                     result = true;
                     return true;
                 case "IsComObject":

@@ -56,7 +56,7 @@ unless replacement libraries are supplied.
 ## Single-threaded tasks
 
 A session runs one guest call or callback at a time. Guest `Task.Run` delegates and
-`ThreadPool.QueueUserWorkItem(WaitCallback[, object])` callbacks run on the same logical
+`ThreadPool.QueueUserWorkItem` callbacks run on the same logical
 guest thread. Starting a guest `Thread` raises `PlatformNotSupportedException`.
 
 For a public static guest method such as `Task<int> ScoreAsync(int points)`, pass

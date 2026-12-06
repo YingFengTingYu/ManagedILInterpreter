@@ -26,12 +26,18 @@ internal static partial class ManagedBcl
         bool unwrap = parameter is GenericInstanceType function && Matches(function.GenericArguments[0], method.ReturnType);
         var task = new GuestTask(method.ReturnType, options: unwrap ? TaskCreationOptions.None : TaskCreationOptions.DenyChildAttach,
             inlineAwaiters: true);
-        if (CancellationRequested(token))
+        if (unwrap && CancellationRequested(token))
         {
             task.FinishCanceled(vm, token);
             return task;
         }
 
+        ScheduleTask(vm, task, callback, [], token, unwrap);
+        return task;
+    }
+
+    private static void ScheduleTask(ManagedVm vm, GuestTask task, BclDelegate callback, object?[] arguments, object token, bool unwrap)
+    {
         var scheduled = vm.EnqueueWork(() =>
         {
             task.ScheduledWork = null;
@@ -46,7 +52,7 @@ internal static partial class ManagedBcl
             try
             {
                 using var boundary = new IlMachine.ExceptionBoundary();
-                value = InvokeDelegate(vm, callback, []);
+                value = InvokeDelegate(vm, callback, arguments);
             }
             catch (Exception error) when (IlMachine.Catchable(error))
             {
@@ -66,13 +72,12 @@ internal static partial class ManagedBcl
                 else inner.ObserveCompletion(completed => task.CopyCompletionFrom(vm, completed));
             }
             else throw new VmFaultException("Expected a task from a scheduled async delegate.");
-        });
+        }, preferLocal: true);
         // Only a directly scheduled delegate is eligible for synchronous inlining.
         if (!unwrap)
         {
             task.PendingStatus = TaskStatus.WaitingToRun;
             task.ScheduledWork = scheduled;
         }
-        return task;
     }
 }
