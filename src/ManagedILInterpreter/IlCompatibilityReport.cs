@@ -48,11 +48,12 @@ public sealed partial class IlSession
                 bool callable = false;
                 try
                 {
+                    var result = method.IsStatic ? AsyncResultType(method.ReturnType) ?? method.ReturnType : method.ReturnType;
                     callable = method.HasBody && !method.HasGenericParameters && !type.HasGenericParameters &&
                         method.CallingConvention == MethodCallingConvention.Default &&
                         (method.IsStatic || type.IsClass && !type.IsValueType && !type.IsAbstract &&
                             type.BaseType?.FullName != "System.MulticastDelegate") &&
-                        (Matches(vm, method.ReturnType, typeof(void)) || CanExpose(vm, method.ReturnType)) &&
+                        (Matches(vm, result, typeof(void)) || CanExpose(vm, result)) &&
                         method.Parameters.All(p => CanExpose(vm, p.ParameterType));
                     if (callable) vm.CheckReachableMethods([method], report);
                 }

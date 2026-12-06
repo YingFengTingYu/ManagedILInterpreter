@@ -53,6 +53,36 @@ handles. A failed load, probe or acceptance check leaves the active state in ser
 replacement takes precedence over a stale candidate. The session reuses its options, limits and libraries
 unless replacement libraries are supplied.
 
+## Single-threaded tasks
+
+A session runs one guest call or callback at a time. Guest `Task.Run` delegates and
+`ThreadPool.QueueUserWorkItem(WaitCallback[, object])` callbacks run on the same logical
+guest thread. Starting a guest `Thread` raises `PlatformNotSupportedException`.
+
+For a public static guest method such as `Task<int> ScoreAsync(int points)`, pass
+the awaited result type to the host. Use `typeof(void)` for a method returning `Task`.
+
+```csharp
+var score = (int)(await session.InvokeStaticAsync(
+    "Demo.Rules", "ScoreAsync", typeof(int), [typeof(int)], [42]))!;
+```
+
+`InvokeStaticAsync` advances queued work in batches and yields to the host between
+turns. Its optional cancellation token cancels the host wait. A game loop can drive
+fire-and-forget work from synchronous entries by calling `session.RunPendingWork()`
+once per frame. Each call processes up to 64 queued items by default and returns
+`true` while callbacks or host I/O remain. Package replacement and disposal discard
+the previous package's queue.
+
+Completed tasks support synchronous waits. An infinite wait on a directly scheduled
+delegate can execute it inline. Waiting indefinitely on a pending promise or on the
+proxy returned by `Task.Run(Func<Task>)` raises `PlatformNotSupportedException`.
+`Wait(0)` polls without running callbacks. The interpreter applies its execution
+limits to each guest entry and each host-driven batch.
+
+Run `./tests/SingleThread/verify.ps1` to compare the same guest DLL directly on the
+single-threaded .NET 10 browser runtime and through the interpreter in headless Chrome.
+
 ## Choose a guest language
 
 The [shop example](examples/Shop/README.md) runs the same catalog, orders and refunds through five independently built rule DLLs. Each row ships its entry DLL and `ShopContracts.dll`. The JSON catalog is input to the host.

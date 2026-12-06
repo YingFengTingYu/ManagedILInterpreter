@@ -65,8 +65,10 @@ public sealed partial class IlSession : IDisposable
         }
     }
 
+    internal const int DefaultWorkBatchSize = 64;
+
     /// <summary>Runs up to maxCallbacks queued items on the caller's thread. Returns true if work remains, including pending host I/O.</summary>
-    public bool RunPendingWork(int maxCallbacks = 64)
+    public bool RunPendingWork(int maxCallbacks = DefaultWorkBatchSize)
     {
         lock (gate) return Runtime.RunPendingWork(maxCallbacks);
     }
@@ -81,7 +83,7 @@ public sealed partial class IlSession : IDisposable
     }
 
     private object? InvokeMember(ManagedVm vm, TypeDefinition owner, GuestObject? receiver, string name,
-        Type resultType, Type[] parameterTypes, object?[] arguments, bool construct = false)
+        Type resultType, Type[] parameterTypes, object?[] arguments, bool construct = false, bool awaitTask = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(resultType);
@@ -108,7 +110,7 @@ public sealed partial class IlSession : IDisposable
             method = current.Methods.SingleOrDefault(m => m.Name == name && m.IsPublic && m.HasBody &&
                 m.IsStatic == (receiver == null && !construct) && m.IsConstructor == construct &&
                 !m.HasGenericParameters && !current.HasGenericParameters && m.CallingConvention == MethodCallingConvention.Default &&
-                Matches(vm, m.ReturnType, resultType) && m.Parameters.Count == signature.Length &&
+                (awaitTask ? AsyncResultType(m.ReturnType) is { } item && Matches(vm, item, resultType) : Matches(vm, m.ReturnType, resultType)) && m.Parameters.Count == signature.Length &&
                 m.Parameters.Select((p, i) => Matches(vm, p.ParameterType, signature[i])).All(ok => ok));
             if (method != null || receiver == null || current.BaseType == null) break;
             current = vm.FindGuestType(current.BaseType);
@@ -139,6 +141,11 @@ public sealed partial class IlSession : IDisposable
         }
         if (construct) return vm.NewObject(method, GenericContext.Empty, values);
         var result = vm.Call(method, GenericContext.Empty, receiver, values);
+        return awaitTask ? result : ExportResult(vm, resultType, result);
+    }
+
+    private static object? ExportResult(ManagedVm vm, Type resultType, object? result)
+    {
         if (result is byte[] output) return output.Clone();
         if (result is decimal) return result;
         if (resultType.IsEnum) return Enum.ToObject(resultType, result is GuestEnum e ? e.Value : result!);

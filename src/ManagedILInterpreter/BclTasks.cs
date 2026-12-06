@@ -74,7 +74,9 @@ namespace ManagedILInterpreter
                 throw new VmLimitException("Mod continuation queue limit exceeded.");
             }
 
-            return continuations.AddLast(CaptureContinuationScope(continuation));
+            var work = continuations.AddLast(CaptureContinuationScope(continuation));
+            SignalWork();
+            return work;
         }
 
         internal Action CaptureContinuationScope(Action continuation) => HostCallsSuppressed
@@ -219,6 +221,7 @@ namespace ManagedILInterpreter
                 cancellationError = canceledError;
                 cancellationToken = token;
                 Completed = true;
+                vm.SignalWork();
                 ClearStateMachine();
                 if (continuations != null)
                 {

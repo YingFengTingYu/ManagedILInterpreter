@@ -797,6 +797,7 @@ namespace ManagedILInterpreter
 
         public void Dispose()
         {
+            SignalWork();
             CloseHostTasks();
             finalizerInbox?.Close();
             LoopbackTcp?.Dispose();

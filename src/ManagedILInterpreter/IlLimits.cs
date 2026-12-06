@@ -1,6 +1,6 @@
 namespace ManagedILInterpreter
 {
-    /// <summary>Execution budget for one outermost guest call.</summary>
+    /// <summary>Execution budget for one outermost guest call or host-driven work batch.</summary>
     public sealed class IlLimits
     {
         private const int DefaultCallDepth = 256;

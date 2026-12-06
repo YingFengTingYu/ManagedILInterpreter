@@ -25,6 +25,7 @@ namespace ManagedILInterpreter
             else
             {
                 hostTasks.Add(work);
+                SignalWork();
             }
         }
 
