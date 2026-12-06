@@ -1,4 +1,10 @@
 if (args.Length != 1) throw new ArgumentException("Supply the directory containing workload.json, A/ and B/.");
 var directory = Path.GetFullPath(args[0]);
 var workload = await ReplayWorkload.ReadAsync(path => File.ReadAllBytesAsync(Path.Combine(directory, path)));
-Console.Write(ReplayMeasurement.Run(workload));
+using var process = System.Diagnostics.Process.GetCurrentProcess();
+long ReadPrivateBytes()
+{
+    process.Refresh();
+    return process.PrivateMemorySize64;
+}
+Console.Write(ReplayMeasurement.Run(workload, "private", ReadPrivateBytes));

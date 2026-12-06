@@ -4,7 +4,7 @@ using ManagedILInterpreter;
 
 internal static class ReplayMeasurement
 {
-    internal static string Run(ReplayWorkload workload)
+    internal static string Run(ReplayWorkload workload, string hostMetric, Func<long> readHostBytes)
     {
         // Start in a fresh host after package I/O. Nothing has loaded or inspected guest IL yet.
         long start = Stopwatch.GetTimestamp();
@@ -25,6 +25,7 @@ internal static class ReplayMeasurement
         workload.Replace(session, workload.B);
         workload.CheckTrace(session, workload.B);
         report.AppendLine($"matched_updates a={workload.A.Trace.Length - 1} b={workload.B.Trace.Length - 1}");
+        MeasureReplacements(workload, session, report, hostMetric, readHostBytes);
         return report.ToString();
     }
 
@@ -45,6 +46,29 @@ internal static class ReplayMeasurement
         double Percentile(double p) => samples[(int)Math.Ceiling(p * samples.Length) - 1];
         report.AppendLine(FormattableString.Invariant(
             $"frame_ms count={samples.Length} mean={samples.Average():F3} p50={Percentile(.50):F3} p95={Percentile(.95):F3} p99={Percentile(.99):F3} max={samples[^1]:F3}"));
+    }
+
+    private static void MeasureReplacements(ReplayWorkload workload, IlSession session, StringBuilder report,
+        string hostMetric, Func<long> readHostBytes)
+    {
+        int updates = Math.Min(24, Math.Min(workload.A.Trace.Length, workload.B.Trace.Length) - 1);
+        report.AppendLine($"updates_per_replacement={updates}");
+        // Install and exercise A before the baseline so each sample has one equally warm, live package.
+        for (int swaps = 0; swaps <= 50; swaps++)
+        {
+            var input = (swaps & 1) == 0 ? workload.A : workload.B;
+            workload.Replace(session, input);
+            for (int i = 1; i <= updates; i++)
+                ReplayWorkload.Check(workload.Invoke(session, "Tick"), input.Trace[i], "Tick after replacement", i);
+
+            if (swaps is 0 or 1 or 5 or 10 or 25 or 50)
+            {
+                long managed = GC.GetTotalMemory(forceFullCollection: true);
+                long host = readHostBytes();
+                report.AppendLine($"memory_bytes swaps={swaps} managed={managed} {hostMetric}={host}");
+            }
+        }
+        GC.KeepAlive(session);
     }
 
     private static double Ms(long start, long end) => Stopwatch.GetElapsedTime(start, end).TotalMilliseconds;
