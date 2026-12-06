@@ -83,6 +83,15 @@ To run the same guest on ordinary .NET and Windows x64 NativeAOT, install the Na
 
 Guests that use expression trees or the C# dynamic binder may need implementation DLLs. Supply the supported `System.Linq.Expressions.dll` and, for C# dynamic binding, `Microsoft.CSharp.dll` as guest dependencies or through the `libraries` parameter of `Load`. The package embeds [framework metadata](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/tools/ManagedILInterpreter.FrameworkCatalog/README.md) for reflection.
 
+## Multi-assembly compatibility tests
+
+Run `./examples/Shop/verify.ps1 -Platforms win-x64` followed by `./tests/ManagedILInterpreter.Packages/verify.ps1`.
+The second script compares the same guest files on the desktop CLR and the x64 NativeAOT interpreter.
+It compiles a consumer against an original facade, then replaces that facade with a type forwarder to a
+fourth assembly. French-Canadian input exercises a French satellite and German input exercises neutral
+resources. The suite checks a missing transitive DLL and a newer DLL with the same simple name.
+The packaged interpreter requires an exact assembly identity for this reference.
+
 ## License
 
 ManagedILInterpreter's own code, including version 0.1.0, is available under the [MIT License](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/LICENSE).

@@ -48,6 +48,8 @@ jobs:
           skip-lts-prepass: true
       - name: Compare Windows players with the desktop CLR
         run: ./examples/Shop/verify.ps1 -Platforms managed,win-x64,win-x86
+      - name: Compare multi-assembly packages on Windows x64
+        run: ./tests/ManagedILInterpreter.Packages/verify.ps1
       - name: Install the .NET 10 WebAssembly workload
         run: dotnet workload install wasm-tools-net10
       - name: Compare Chrome WebAssembly with the desktop CLR
