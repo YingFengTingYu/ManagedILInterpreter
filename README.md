@@ -58,3 +58,9 @@ To run the same guest on ordinary .NET and Windows x64 NativeAOT, install the Na
 ```
 
 Guests that use expression trees or the C# dynamic binder may need implementation DLLs. Supply the supported `System.Linq.Expressions.dll` and, for C# dynamic binding, `Microsoft.CSharp.dll` as guest dependencies or through the `libraries` parameter of `Load`. The package embeds [framework metadata](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/tools/ManagedILInterpreter.FrameworkCatalog/README.md) for reflection.
+
+## License
+
+ManagedILInterpreter's own code, including version 0.1.0, is available under the [MIT License](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/LICENSE).
+
+The Mono compatibility profile uses number-format data for `en`, `en-US`, `zh` and `zh-CN` from [LeanCLR's locale tables](https://github.com/focus-creative-games/leanclr/blob/71e023be66f17e98f649c5316903b861a5f852bd/src/runtime/icalls/system_globalization_culturedata.cpp). Packages built from this source include [LeanCLR's MIT notice](https://github.com/YingFengTingYu/ManagedILInterpreter/blob/main/licenses/LeanCLR/LICENSE).

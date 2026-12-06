@@ -3,6 +3,7 @@
         <TargetFramework>net10.0</TargetFramework>
         <Nullable>enable</Nullable>
         <IsAotCompatible>true</IsAotCompatible>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <Description>Pure managed IL interpreter for .NET and NativeAOT hosts.</Description>
         <_WindFrameworkCatalogVersion>10.0.15</_WindFrameworkCatalogVersion>
@@ -11,6 +12,7 @@
         <InternalsVisibleTo Include="WindEngine.Mod.DotNet" />
         <ProjectReference Include="../../tools/ManagedILInterpreter.Bindings/ManagedILInterpreter.Bindings.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" />
         <ProjectReference Include="../../tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" OutputItemType="_WindFrameworkCatalogTool" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeFrameworkVersion;UseAppHost" />
+        <None Include="../../LICENSE" Pack="true" PackagePath="" />
         <None Include="../../README.md" Pack="true" PackagePath="/" />
         <None Include="../../licenses/**/*" Pack="true" PackagePath="licenses/" />
         <AdditionalFiles Include="BclBindings.txt" />
