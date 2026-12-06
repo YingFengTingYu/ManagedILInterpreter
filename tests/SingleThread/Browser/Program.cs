@@ -52,6 +52,8 @@ try
     await CompareAsync(nameof(Probe.NestedQueue), Probe.NestedQueue);
     await CompareAsync(nameof(Probe.Cancellations), Probe.Cancellations);
     await CompareAsync(nameof(Probe.Delays), Probe.Delays);
+    await CompareAsync(nameof(Probe.TimedCancellation), Probe.TimedCancellation);
+    if (session.RunPendingWork()) throw new Exception("A disarmed timer is still pending");
     var asyncResult = session.InvokeStaticAsync(owner, "AsyncEntry", typeof(int), [typeof(int)], [41]);
     if (asyncResult.IsCompleted || !Equals(await asyncResult, await Probe.AsyncEntry(41)))
         throw new Exception("Async entry did not yield and return its result");

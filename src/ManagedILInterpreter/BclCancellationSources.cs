@@ -17,6 +17,23 @@ namespace ManagedILInterpreter
 
             private LinkedList<GuestCancellationCallback>? callbacks;
             private List<GuestCancellationRegistration>? links;
+            private Action? stopTimer;
+
+            internal void CancelAfter(ManagedVm vm, long milliseconds)
+            {
+                CheckOpen();
+                if (IsCancellationRequested) return;
+                ClearTimer();
+                if (milliseconds == Timeout.Infinite) return;
+                var timer = vm.StartGuestTimer(milliseconds, () => Cancel(vm, false));
+                stopTimer = () => vm.StopGuestTimer(timer);
+            }
+
+            private void ClearTimer()
+            {
+                stopTimer?.Invoke();
+                stopTimer = null;
+            }
 
             internal GuestCancellationRegistration AddCallback(GuestCancellationCallback callback)
             {
@@ -50,6 +67,7 @@ namespace ManagedILInterpreter
                 }
 
                 Disposed = true;
+                ClearTimer();
                 // Saved registrations can still unregister. A cancellation already
                 // running owns the list it detached before invoking its first callback.
                 callbacks = null;
@@ -79,6 +97,7 @@ namespace ManagedILInterpreter
                     return false;
                 }
 
+                ClearTimer();
                 if (callbacks is { } registrations)
                 {
                     vm.ChargeBlock(registrations.Count);
@@ -97,6 +116,7 @@ namespace ManagedILInterpreter
                     return null;
                 }
 
+                ClearTimer();
                 IsCancellationRequested = true;
                 return TakeCallbacks();
             }
@@ -133,6 +153,7 @@ namespace ManagedILInterpreter
                     return CompletedGuestTask(vm, taskType);
                 }
 
+                ClearTimer();
                 if (callbacks is not { Count: > 0 })
                 {
                     IsCancellationRequested = true;
@@ -238,6 +259,10 @@ namespace ManagedILInterpreter
                 return SupportsLinkedCancellationSource(method);
             }
 
+            if (method.Name is "CancelAfter" or ".ctor" && method.Parameters is [{ ParameterType: var duration }])
+                return CapabilityType(method.ReturnType, "System.Void") &&
+                    (CapabilityType(duration, "System.Int32") || CapabilityType(duration, "System.TimeSpan"));
+
             bool validReturn = method.Name switch
             {
                 ".ctor" or "Cancel" or "Dispose" => CapabilityType(method.ReturnType, "System.Void"),
@@ -260,18 +285,18 @@ namespace ManagedILInterpreter
             }
             if (method.Name == ".ctor")
             {
-                if (construct)
+                var derived = target as GuestObject;
+                if (!construct && derived == null) return false;
+                var created = new GuestCancellationSource(method.DeclaringType, derived);
+                if (args.Length == 1)
                 {
-                    result = new GuestCancellationSource(method.DeclaringType);
-                    return true;
+                    var duration = TimerMilliseconds(args[0]!);
+                    if (duration == 0) created.Cancel(vm, false);
+                    else created.CancelAfter(vm, duration);
                 }
-                if (target is GuestObject derived)
-                {
-                    derived.FrameworkBase = new GuestCancellationSource(method.DeclaringType, derived);
-                    return true;
-                }
-
-                return false;
+                if (construct) result = created;
+                else derived!.FrameworkBase = created;
+                return true;
             }
             if (CancellationSource(target) is not { } source)
             {
@@ -282,6 +307,7 @@ namespace ManagedILInterpreter
             {
                 case "get_IsCancellationRequested": result = source.IsCancellationRequested; return true;
                 case "get_Token": source.CheckOpen(); result = source.Token; return true;
+                case "CancelAfter": source.CancelAfter(vm, TimerMilliseconds(args[0]!)); return true;
                 case "Cancel": source.Cancel(vm, args is [true]); return true;
                 case "CancelAsync": result = source.CancelAsync(vm, method.ReturnType); return true;
                 case "TryReset": result = source.TryReset(vm); return true;

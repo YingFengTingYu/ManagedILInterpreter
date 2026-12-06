@@ -103,6 +103,56 @@ public static class Probe
         return trace;
     }
 
+    public static async Task<string> TimedCancellation()
+    {
+        thread = Id();
+        trace = "";
+        using var source = new CancellationTokenSource(TimeSpan.FromMilliseconds(60000));
+        var done = new TaskCompletionSource<int>();
+        source.Token.Register(() => { Mark("first "); done.SetResult(1); });
+        source.Token.Register(() => Mark("second "));
+        source.CancelAfter(TimeSpan.Zero);
+        if (!source.IsCancellationRequested) Mark("scheduled ");
+        await done.Task;
+        source.CancelAfter(0);
+        if (!source.TryReset()) Mark("once ");
+
+        using var reset = new CancellationTokenSource();
+        reset.Token.Register(() => Mark("stale "));
+        reset.CancelAfter(0);
+        if (reset.TryReset()) Mark("reset ");
+        reset.Cancel();
+
+        using var disabled = new CancellationTokenSource(0);
+        if (disabled.IsCancellationRequested) Mark("ctor ");
+        using var disarmed = new CancellationTokenSource();
+        disarmed.CancelAfter(0);
+        disarmed.CancelAfter(Timeout.InfiniteTimeSpan);
+        using var disposed = new CancellationTokenSource();
+        var saved = disposed.Token;
+        disposed.CancelAfter(0);
+        disposed.Dispose();
+        await Task.Delay(10);
+        if (!disarmed.IsCancellationRequested && !saved.IsCancellationRequested) Mark("disarmed ");
+        try { disposed.CancelAfter(0); }
+        catch (ObjectDisposedException) { Mark("disposed "); }
+        try { disposed.CancelAfter(-2); }
+        catch (ArgumentOutOfRangeException error) { Mark(error.ParamName + " "); }
+        try { source.CancelAfter(TimeSpan.MaxValue); }
+        catch (ArgumentOutOfRangeException error) { Mark(error.ParamName + " "); }
+
+        using var manual = new CancellationTokenSource(60000);
+        var manualDelay = Task.Delay(60000, manual.Token);
+        await manual.CancelAsync();
+        if (manualDelay.IsCanceled) Mark("manual ");
+
+        using var timed = new CancellationTokenSource();
+        var delay = Task.Delay(Timeout.Infinite, timed.Token);
+        timed.CancelAfter(8);
+        await ObserveCancellation(delay, timed.Token);
+        return trace;
+    }
+
     private static async Task ObserveCancellation(Task task, CancellationToken token)
     {
         try { await task; }
