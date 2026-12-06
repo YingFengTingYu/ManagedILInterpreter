@@ -74,6 +74,21 @@ namespace ManagedILInterpreter
             var owner = OpenName(method.DeclaringType);
             var name = method.Name;
             result = null;
+            if (!method.HasThis && !construct && owner is ("System.Math" or "System.MathF"))
+            {
+                if (owner == "System.Math" && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;
+                if (TryGeneratedScalar(vm, method, target, args, construct, out result)) return true;
+            }
+            if (target is BclDelegate callback && name == "Invoke" && method.HasThis && !construct &&
+                owner == OpenName(callback.Type))
+            {
+                return TryDelegate(vm, method, generics, target, args, construct, out result);
+            }
+            if (owner == "System.Object" && name == ".ctor" && method.HasThis && args.Length == 0 &&
+                !construct && target is GuestObject && method.ReturnType.MetadataType == MetadataType.Void)
+            {
+                return true;
+            }
             if (IsRuntimeIdentityHash(method))
             {
                 result = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(args[0]);
@@ -83,7 +98,6 @@ namespace ManagedILInterpreter
             if (TryArrayPool(vm, method, target, args, construct, out result)) return true;
             if (owner == LazyName && TryLazy(vm, method, target, args, construct, out result)) return true;
             if ((owner is StrongBoxName or StrongBoxInterface) && TryStrongBox(vm, method, target, args, construct, out result)) return true;
-            if (owner == "System.Math" && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;
             if ((owner == BigIntegerName || target is System.Numerics.BigInteger) &&
                 (TryBigIntegerData(vm, method, target, args, construct, out result) ||
                  TryBigIntegerArithmetic(vm, method, target, args, construct, out result)))

@@ -23,6 +23,11 @@ namespace ManagedILInterpreter
             object? target, object?[] args, bool construct, out object? result)
         {
             result = null;
+            if (target is BclDelegate callback && method.Name == "Invoke")
+            {
+                result = InvokeDelegate(vm, callback, args, transferLast: true);
+                return true;
+            }
             var owner = OpenName(method.DeclaringType);
             if (TryDelegateEnumeration(vm, method, target, args, out result) ||
                 TryMulticast(vm, method, target, args, out result))
@@ -92,11 +97,6 @@ namespace ManagedILInterpreter
             if (target is BclDelegate dynamicCallback && IsDynamicInvoke(method) && args is [null or object[]])
             {
                 result = InvokeDynamicDelegate(vm, dynamicCallback, (object?[]?)args[0] ?? []);
-                return true;
-            }
-            if (target is BclDelegate callback && method.Name == "Invoke")
-            {
-                result = InvokeDelegate(vm, callback, args, transferLast: true);
                 return true;
             }
             return false;
