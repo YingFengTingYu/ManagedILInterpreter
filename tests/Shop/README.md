@@ -51,6 +51,8 @@ The DLL replacement test builds three different assemblies named `Reload.dll`. T
 
 The shared input produced `34/1/1|42/0/2` for C#, F#, VB.NET, GSharp and IronPython. The Python neighbor returned `38/1/1|47/0/2` both times. Reopening the first session with the updated module returned `42/1/1|52/0/2`. The DLL variants returned `first/1/0/0`, `second/0/1/0` and `third/0/0/1`.
 
+For the backpack writeback check, the matrix compares the JSON returned by each Windows interpreter host with the CLR's serialized output. It saves each player's own result as `backpack-<platform>.json` in the work directory. A second process opens that file and checks the owner, bag count, apple count and pear count against `guest/2/5/2`.
+
 | Player | Five receipts | Backpack and JSON errors | Same-name package replacement |
 | --- | --- | --- | --- |
 | Windows x64 desktop CLR | Passed | Passed | Each variant checked in a separate process |

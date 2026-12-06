@@ -50,7 +50,18 @@ for ($i = 1; $i -le 3; $i++) {
     $cases.Add(@((Join-Path $packages "reload$i"), 'Reload.dll', 'run', $catalog, $reload[$i - 1]))
     if ($i -gt 1) { $cases.Add(@((Join-Path $packages "python$i"), 'PythonShop.dll', 'run', $catalog, $receipts[$i - 1])) }
 }
-if (!$MembersOnly) { foreach ($case in $cases) { & dotnet $oracle @case } }
+function Test-SavedStock([string]$platform, [string]$json, [string]$command, [string[]]$arguments) {
+    $file = Join-Path $workPath "backpack-$platform.json"
+    [IO.File]::WriteAllText($file, $json)
+    # A new host process opens its own session and receives only the persisted JSON.
+    & $command @arguments $csharp CSharpShop.dll stock $file 'guest/2/5/2'
+}
+if (!$MembersOnly) {
+    foreach ($case in $cases) { & dotnet $oracle @case }
+    $restock = @($csharp, 'CSharpShop.dll', 'restock', (Join-Path $tests 'backpack.json'))
+    $desktopSave = & dotnet $oracle @restock
+    Test-SavedStock 'clr' $desktopSave 'dotnet' @($oracle)
+}
 if ($Members -or $MembersOnly) {
     $names = & dotnet $oracle $python PythonShop.dll members
     if ($names -cne 'int32 members found') { throw "CLR member probe returned $names" }
@@ -83,6 +94,8 @@ foreach ($platform in $Platforms) {
             throw "Unexpected host mode: $($output[0])"
         }
     }
+    $saved = & $command @arguments @restock $desktopSave
+    Test-SavedStock $platform $saved[-1] $command $arguments
     & $command @arguments $python PythonShop.dll isolation $catalog (Join-Path $packages 'python2') (Join-Path $packages 'python3') @receipts
     & $command @arguments (Join-Path $packages 'reload1') Reload.dll isolation $catalog (Join-Path $packages 'reload2') (Join-Path $packages 'reload3') @reload
     if ($Members) {

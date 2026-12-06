@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ManagedILInterpreter;
 
-if (args.Length < 3) throw new ArgumentException("Pass a package directory, entry DLL and operation (run, save, members or isolation).");
+if (args.Length < 3) throw new ArgumentException("Pass a package directory, entry DLL and operation (run, save, restock, stock, catalog, members or isolation).");
 var options = new IlSessionOptions { PackageFileSystem = true, SystemInformation = true };
 var limits = new IlLimits(100_000_000, TimeSpan.FromMinutes(3));
 var package = ReadPackage(args[0]);
@@ -54,6 +54,8 @@ try
     {
         "run" => Run(guest, input),
         "save" => guest.InvokeStatic("Shop.Saves", "Inspect", typeof(string), [typeof(string)], input),
+        "restock" => guest.InvokeStatic("Shop.Saves", "RestockApple", typeof(string), [typeof(string)], input),
+        "stock" => guest.InvokeStatic("Shop.Saves", "InspectStock", typeof(string), [typeof(string)], input),
         "catalog" => guest.InvokeStatic("Shop.Saves", "InspectCatalog", typeof(string), [typeof(string)], input),
         _ => throw new ArgumentException("Unknown operation.")
     };

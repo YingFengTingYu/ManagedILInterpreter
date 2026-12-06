@@ -93,10 +93,17 @@ The catalog exercises a nested product and arrays of orders. The backpack uses a
 | Input | Returned value |
 | --- | --- |
 | Valid backpack, missing owner | `guest/2/4` |
+| Reopened backpack after adding one red apple | `guest/2/5/2` (owner, bag count, apples, pears) |
 | String in an integer product price | `JsonException $.Product.Price` |
 | Boolean in the second bag's quantity | `JsonException $.bags[1].Items['red.apple']` |
 
-The reader handles the string-and-options overload, public parameterless guest classes, public property setters, scalar string/Boolean/numeric values, nullable values of supported scalar types, vectors, `List<T>` and `Dictionary<string,T>`. It honors property naming and skips unknown JSON properties. Parameterized constructors, custom converters, polymorphic contracts and source-generated guest contracts are outside this example. Conversion failures carry a field path. Line numbers, byte positions and syntax-error messages have no parity guarantee.
+The guest's `RestockApple` method reads the backpack, adds one to `Items["red.apple"]` and returns `JsonSerializer.Serialize(save)`. The host owns the save file. Verification writes the returned JSON to `artifacts/shop-check/backpack-managed.json`, compares it with the desktop CLR output, then opens it in a new host process. To read that file again after the default verification, run
+
+```powershell
+dotnet artifacts/shop-check/managed/ShopHost.dll artifacts/shop-check/packages/CSharp CSharpShop.dll stock artifacts/shop-check/backpack-managed.json
+```
+
+The reader handles the string-and-options overload, public parameterless guest classes, public property setters, scalar string/Boolean/numeric values, nullable values of supported scalar types, vectors, `List<T>` and `Dictionary<string,T>`. The writer emits string dictionary keys as JSON property names and writes each value using its declared value type. The reader honors property naming and skips unknown JSON properties. Parameterized constructors, custom converters, polymorphic contracts and source-generated guest contracts are outside this example. Conversion failures carry a field path. Line numbers, byte positions and syntax-error messages have no parity guarantee.
 
 ## Other players and the member benchmark
 

@@ -24,6 +24,8 @@ namespace ManagedILInterpreter
                     case BclList { Type: GenericInstanceType listType } list:
                         WriteItems(list.Items, CollectionElement(declaredType) ?? listType.GenericArguments[0]);
                         return true;
+                    case BclDictionary dictionary:
+                        return TryWriteDictionary(dictionary, declaredType);
                     case ReadOnlyView view:
                         var enumerable = MakeContract(view.Element, "System.Collections.Generic", "IEnumerable`1");
                         WriteItems(new GuestEnumerable(vm, enumerable, view.Element, view), CollectionElement(declaredType) ?? view.Element);
@@ -51,6 +53,27 @@ namespace ManagedILInterpreter
                     WriteValue(item, element);
                 }
                 writer.WriteEndArray();
+            }
+
+            private bool TryWriteDictionary(BclDictionary dictionary, TypeReference? declaredType)
+            {
+                var contract = declaredType is null || declaredType.MetadataType == MetadataType.Object ? dictionary.Type : declaredType;
+                if (contract is not GenericInstanceType { GenericArguments.Count: 2 } generic ||
+                    !PackageAssemblies.IsFramework(PackageAssemblies.Scope(generic)) ||
+                    OpenName(generic) is not (DictionaryName or GenericDictionaryInterface or ReadOnlyDictionaryInterface) ||
+                    !CapabilityType(generic.GenericArguments[0], "System.String"))
+                {
+                    return false;
+                }
+
+                writer.WriteStartObject();
+                foreach (var (key, value) in dictionary.Items)
+                {
+                    writer.WritePropertyName((string)key);
+                    WriteValue(value, generic.GenericArguments[1]);
+                }
+                writer.WriteEndObject();
+                return true;
             }
 
             private TypeReference? CollectionElement(TypeReference? declaredType)

@@ -17,6 +17,19 @@ public sealed class Bag
 
 public static class Saves
 {
+    public static string RestockApple(string json)
+    {
+        var save = JsonSerializer.Deserialize<Backpack>(json)!;
+        save.Bags[0].Items["red.apple"]++;
+        return JsonSerializer.Serialize(save);
+    }
+
+    public static string InspectStock(string json)
+    {
+        var save = JsonSerializer.Deserialize<Backpack>(json)!;
+        return $"{save.Owner}/{save.Bags.Count}/{save.Bags[0].Items["red.apple"]}/{save.Bags[1].Items["pear"]}";
+    }
+
     public static string InspectCatalog(string json)
     {
         try { return Catalog.Read(json).Product.Price.ToString(); }

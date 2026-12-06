@@ -14,6 +14,8 @@ var (type, method) = args[2] switch
 {
     "run" => ("Shop.Rules", "Run"),
     "save" => ("Shop.Saves", "Inspect"),
+    "restock" => ("Shop.Saves", "RestockApple"),
+    "stock" => ("Shop.Saves", "InspectStock"),
     "catalog" => ("Shop.Saves", "InspectCatalog"),
     "members" => ("Shop.MemberProbe", "Int32Members"),
     _ => throw new ArgumentException("Unknown operation.")
