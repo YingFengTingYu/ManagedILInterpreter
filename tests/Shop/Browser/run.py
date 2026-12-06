@@ -39,10 +39,10 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler
                                f"--user-data-dir={profile}", url],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as browser:
             try:
-                deadline = time.monotonic() + 360
+                deadline = time.monotonic() + 1200
                 while report is None and time.monotonic() < deadline and browser.poll() is None:
                     server.handle_request()
             finally:
                 browser.terminate()
-print(report or "Browser exited or timed out before reporting the receipts.")
+print(report or "Browser exited or timed out before reporting the shop checks.")
 raise SystemExit(0 if report and report.startswith("passed\n") else 1)

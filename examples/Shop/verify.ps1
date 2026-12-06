@@ -57,10 +57,29 @@ function Test-SavedStock([string]$platform, [string]$json, [string]$command, [st
     & $command @arguments $csharp CSharpShop.dll stock $file 'guest/2/5/2'
 }
 if (!$MembersOnly) {
-    foreach ($case in $cases) { & dotnet $oracle @case }
+    $desktopCases = [Collections.Generic.List[object]]::new()
+    foreach ($case in $cases) {
+        $expected = & dotnet $oracle @case
+        Write-Output $expected
+        $desktopCases.Add(@{
+            package = Split-Path $case[0] -Leaf
+            entry = $case[1]
+            operation = $case[2]
+            input = Split-Path $case[3] -Leaf
+            expected = [string]$expected
+        })
+    }
     $restock = @($csharp, 'CSharpShop.dll', 'restock', (Join-Path $tests 'backpack.json'))
     $desktopSave = & dotnet $oracle @restock
-    Test-SavedStock 'clr' $desktopSave 'dotnet' @($oracle)
+    $desktopStock = Test-SavedStock 'clr' $desktopSave 'dotnet' @($oracle)
+    Write-Output $desktopStock
+    @{
+        version = $version
+        shared = @($desktopCases | Select-Object -First $sharedCaseCount)
+        pythonReplacement = @($desktopCases | Where-Object { $_.package -in 'IronPython', 'python2', 'python3' })
+        dllReplacement = @($desktopCases | Where-Object { $_.package -in 'reload1', 'reload2', 'reload3' })
+        stock = [string]$desktopStock
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $workPath 'shop-clr.json')
 }
 if ($Members -or $MembersOnly) {
     $names = & dotnet $oracle $python PythonShop.dll members

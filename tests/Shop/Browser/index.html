@@ -4,26 +4,54 @@
 <pre id="results"></pre>
 <script type="module">
 const results = document.getElementById("results");
+let passed = true;
+
+async function read(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+    return response;
+}
+
+async function archive(packageName) {
+    return new Uint8Array(await (await read(`${packageName}.zip`)).arrayBuffer());
+}
+
+async function check(name, actual, expected) {
+    const equal = actual === expected;
+    passed &&= equal;
+    const line = equal ? `${name} ${JSON.stringify(actual)}` :
+        `${name} expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`;
+    results.textContent += line + "\n";
+    await fetch("/progress", { method: "POST", body: line }).catch(() => {});
+}
+
 try {
     const { default: runtime, ShopBrowser } = await import("./runtime/index.mjs");
     await runtime.boot(new URL("./wasm", location.href).href);
-    const catalog = await (await fetch("catalog.json")).text();
-    let passed = true;
-    for (const [language, entry] of Object.entries({
-        CSharp: "CSharpShop", FSharp: "FSharpShop", VisualBasic: "VisualBasicShop",
-        GSharp: "GSharpShop", IronPython: "PythonShop"
-    })) {
-        let receipt;
-        try {
-            const bytes = await (await fetch(language + ".zip")).arrayBuffer();
-            receipt = ShopBrowser.run(new Uint8Array(bytes), entry + ".dll", catalog);
-        } catch (error) {
-            receipt = String(error);
-        }
-        const line = language + " " + receipt;
-        results.textContent += line + "\n";
-        if (receipt !== "34/1/1|42/0/2") passed = false;
-        await fetch("/progress", { method: "POST", body: line }).catch(() => {});
+    const baseline = await (await read("shop-clr.json")).json();
+    for (const test of baseline.shared) {
+        const input = await (await read(test.input)).text();
+        const actual = ShopBrowser.run(await archive(test.package), test.entry, test.operation, input);
+        await check(`${test.package} ${test.operation} ${test.input}`, actual, test.expected);
+    }
+
+    const csharp = await archive("CSharp");
+    const backpack = await (await read("backpack.json")).text();
+    const updated = ShopBrowser.run(csharp, "CSharpShop.dll", "restock", backpack);
+    await check("Backpack writeback", updated, await (await read("backpack-clr.json")).text());
+    const saveKey = "shop-backpack";
+    localStorage.setItem(saveKey, updated);
+    const reopened = ShopBrowser.run(csharp, "CSharpShop.dll", "stock", localStorage.getItem(saveKey));
+    await check("Backpack reopened in a fresh session", reopened, baseline.stock);
+
+    for (const [name, cases] of [["Python module replacement", baseline.pythonReplacement],
+        ["DLL and DLR member replacement", baseline.dllReplacement]]) {
+        const [original, neighbor, replacement] = cases;
+        const archives = await Promise.all(cases.map(test => archive(test.package)));
+        const input = await (await read(original.input)).text();
+        const actual = ShopBrowser.replace(...archives, original.entry, input);
+        const expected = [original.expected, neighbor.expected, replacement.expected, neighbor.expected].join("\n");
+        await check(name, actual, expected);
     }
     results.dataset.status = passed ? "passed" : "failed";
 } catch (error) {

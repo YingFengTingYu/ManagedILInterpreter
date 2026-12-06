@@ -53,13 +53,15 @@ The shared input produced `34/1/1|42/0/2` for C#, F#, VB.NET, GSharp and IronPyt
 
 For the backpack writeback check, the matrix compares the JSON returned by each Windows interpreter host with the CLR's serialized output. It saves each player's own result as `backpack-<platform>.json` in the work directory. A second process opens that file and checks the owner, bag count, apple count and pear count against `guest/2/5/2`.
 
+Chrome compares its output with `shop-clr.json` and `backpack-clr.json` from the same staged package. The browser stores its own backpack JSON in local storage and reads it back through a fresh interpreter session. Both replacement checks invoke the same live neighboring session before and after opening the replacement package.
+
 | Player | Five receipts | Backpack and JSON errors | Same-name package replacement |
 | --- | --- | --- | --- |
 | Windows x64 desktop CLR | Passed | Passed | Each variant checked in a separate process |
 | Windows x64 managed interpreter | Passed | Passed | Python modules and DLR member lookup checked with a live neighbor |
 | Windows x64 NativeAOT | Passed | Passed | Both checks passed |
 | Windows x86 NativeAOT on x64 Windows | Passed | Passed | Both checks passed |
-| Browser NativeAOT-LLVM in Chrome | Passed | Untested | Untested |
+| Browser NativeAOT-LLVM in Chrome | Passed | Passed | Both checks passed |
 
 Windows used SDK 11.0.100 and .NET 10.0.15. Each native executable reported its expected architecture and `IsDynamicCodeSupported == false`. The browser player used Bootsharp 0.9.0, the .NET 10 Emscripten workload and headless Chrome 158. The player links the workload compression libraries for zipped guests and compressed framework metadata. It enables globalization because IronPython requests the English culture during initialization. The native builds emitted analysis warnings for Mono.Cecil and System.Formats.Nrbf. The browser compiler also warned about `JsGlobalization.GetLocaleInfo`. The browser verification exercises the shop's culture usage only. [Browser build](Browser/ShopBrowser.csproj) · [Browser test](Browser/verify.ps1)
 

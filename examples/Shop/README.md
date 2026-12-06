@@ -119,4 +119,4 @@ The script publishes one executable per requested native architecture, checks th
 ./tests/Shop/Browser/verify.ps1
 ```
 
-Use `-Browser <path-to-Chromium-browser>` to select another executable. The browser test serves a local page and waits for the actual WebAssembly receipts. [Platform results and performance measurements](../../tests/Shop/README.md)
+Use `-Browser <path-to-Chromium-browser>` to select another executable. The browser test reads the staged desktop CLR results and compares all five receipts, both JSON error paths and the backpack writeback. The page stores the browser's own JSON in local storage and reopens it in a fresh interpreter session. It also replaces the Python module and the same-name DLL while a neighboring session stays open. GitHub Actions runs the Windows and Chrome checks from the same staged package. [Platform results and performance measurements](../../tests/Shop/README.md) · [Workflow](../../.github/workflows/verify.yml)

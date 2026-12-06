@@ -35,7 +35,7 @@ jobs:
   shop:
     name: Shop CLR comparison
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,3 +48,7 @@ jobs:
           skip-lts-prepass: true
       - name: Compare Windows players with the desktop CLR
         run: ./examples/Shop/verify.ps1 -Platforms managed,win-x64,win-x86
+      - name: Install the .NET 10 WebAssembly workload
+        run: dotnet workload install wasm-tools-net10
+      - name: Compare Chrome WebAssembly with the desktop CLR
+        run: ./tests/Shop/Browser/verify.ps1

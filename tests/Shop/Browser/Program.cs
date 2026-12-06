@@ -9,17 +9,55 @@ public static partial class ShopBrowser
     public static void Main() { }
 
     [Export]
-    public static string Run(byte[] archive, string entry, string catalog)
+    public static string Run(byte[] archive, string entry, string operation, string input)
     {
-        try { return Receipt(archive, entry, catalog); }
-        catch (Exception error)
+        try
         {
-            var cause = error.GetBaseException();
-            return cause.GetType().Name + " " + cause.Message + "\n" + IlSession.GetGuestStackTrace(cause);
+            using var session = Open(archive, entry);
+            return Invoke(session, operation, input);
         }
+        catch (Exception error) { return Describe(error); }
     }
 
-    private static string Receipt(byte[] archive, string entry, string catalog)
+    [Export]
+    public static string Replace(byte[] originalArchive, byte[] neighborArchive, byte[] replacementArchive, string entry, string catalog)
+    {
+        try
+        {
+            using var original = Open(originalArchive, entry);
+            using var neighbor = Open(neighborArchive, entry);
+            string first = Invoke(original, "run", catalog);
+            string before = Invoke(neighbor, "run", catalog);
+            original.Dispose();
+            using var replacement = Open(replacementArchive, entry);
+            string third = Invoke(replacement, "run", catalog);
+            string after = Invoke(neighbor, "run", catalog);
+            return string.Join("\n", first, before, third, after);
+        }
+        catch (Exception error) { return Describe(error); }
+    }
+
+    private static string Invoke(IlSession session, string operation, string input)
+    {
+        var (type, method) = operation switch
+        {
+            "run" => ("Shop.Rules", "Run"),
+            "save" => ("Shop.Saves", "Inspect"),
+            "restock" => ("Shop.Saves", "RestockApple"),
+            "stock" => ("Shop.Saves", "InspectStock"),
+            "catalog" => ("Shop.Saves", "InspectCatalog"),
+            _ => throw new ArgumentException($"Unknown operation '{operation}'.", nameof(operation))
+        };
+        return (string)session.InvokeStatic(type, method, typeof(string), [typeof(string)], input)!;
+    }
+
+    private static string Describe(Exception error)
+    {
+        var cause = error.GetBaseException();
+        return cause.GetType().Name + " " + cause.Message + "\n" + IlSession.GetGuestStackTrace(cause);
+    }
+
+    private static IlSession Open(byte[] archive, string entry)
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.Wasm || RuntimeFeature.IsDynamicCodeSupported)
             throw new InvalidOperationException("Expected a native WebAssembly host.");
@@ -33,8 +71,7 @@ public static partial class ShopBrowser
             input.CopyTo(output);
             files.Add(file.FullName.Replace('\\', '/'), output.ToArray());
         }
-        using var session = IlSession.Load(new IlSessionOptions { PackageFileSystem = true, SystemInformation = true },
+        return IlSession.Load(new IlSessionOptions { PackageFileSystem = true, SystemInformation = true },
             new IlPackage(entry, files), new IlLimits(100_000_000, TimeSpan.FromMinutes(3)));
-        return (string)session.InvokeStatic("Shop.Rules", "Run", typeof(string), [typeof(string)], catalog)!;
     }
 }
