@@ -103,7 +103,7 @@ namespace ManagedILInterpreter
                 }
 
                 int separator = name.LastIndexOf('`');
-                if (!int.TryParse(name.AsSpan(separator + 1), out int arity) || arity is < 1 or > 17)
+                if (!int.TryParse(name.Substring(separator + 1), out int arity) || arity is < 1 or > 17)
                 {
                     return null;
                 }
@@ -117,7 +117,7 @@ namespace ManagedILInterpreter
 
             if (name.StartsWith("System.Func`", StringComparison.Ordinal) || name == "System.Converter`2")
             {
-                return (arguments[^1], arguments[..^1]);
+                return (arguments[^1], PortableHostCollections.CopyRange(arguments, ..^1));
             }
 
             return name switch

@@ -1,6 +1,11 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+using RuntimeErrObject = ManagedILInterpreter.PortableVisualBasicError;
+#else
+using RuntimeErrObject = Microsoft.VisualBasic.ErrObject;
 using Microsoft.VisualBasic;
+#endif
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -15,22 +20,40 @@ namespace ManagedILInterpreter
         internal sealed class VisualBasicError(TypeReference type) : IFrameworkValue
         {
             public TypeReference Type { get; } = type;
-            internal ErrObject Value { get; } = NewError();
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+            internal RuntimeErrObject Value { get; } = new();
+#else
+            internal RuntimeErrObject Value { get; } = NewError();
+#endif
             private GuestObject? capturedGuest;
 
             // Information.Err() belongs to the host thread. Use the VB runtime's instance
             // operations on an ErrObject owned by this single-threaded mod instead.
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+            // The owned portable state does not require host private VB members.
+#elif MANAGEDIL_REFLECTION_COMPAT
+            private static RuntimeErrObject NewError() => (RuntimeErrObject)VisualBasicErrorReflection.CreateState(typeof(RuntimeErrObject));
+            private static void CaptureError(RuntimeErrObject state, Exception? cause) =>
+                VisualBasicErrorReflection.Capture(state, cause);
+            private static void CaptureError(RuntimeErrObject state, Exception? cause, int line) =>
+                VisualBasicErrorReflection.Capture(state, cause, line);
+            private static Exception CreateError(RuntimeErrObject state, int number, string? message) =>
+                VisualBasicErrorReflection.CreateError(state, number, message);
+            private static string? ErrorMessage(object? _, string key, string fallback) =>
+                VisualBasicErrorReflection.ErrorMessage(typeof(RuntimeErrObject), key, fallback);
+#else
             [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
-            private static extern ErrObject NewError();
+            private static extern RuntimeErrObject NewError();
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CaptureException")]
-            private static extern void CaptureError(ErrObject state, Exception? cause);
+            private static extern void CaptureError(RuntimeErrObject state, Exception? cause);
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CaptureException")]
-            private static extern void CaptureError(ErrObject state, Exception? cause, int line);
+            private static extern void CaptureError(RuntimeErrObject state, Exception? cause, int line);
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "CreateException")]
-            private static extern Exception CreateError(ErrObject state, int number, string? message);
+            private static extern Exception CreateError(RuntimeErrObject state, int number, string? message);
             [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "GetResourceString")]
             private static extern string? ErrorMessage([UnsafeAccessorType("System.SR, Microsoft.VisualBasic.Core")] object? resources,
                 string key, string fallback);
+#endif
 
             internal object? Exception => (object?)capturedGuest ?? Value.GetException();
 
@@ -44,17 +67,25 @@ namespace ManagedILInterpreter
             {
                 var cause = value is GuestObject guest ? ReferenceEquals(guest, capturedGuest) ? Value.GetException() :
                     new VisualBasicGuestError(vm, guest).AsException() : AsException(value);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+                Value.Capture(cause, line);
+#else
                 if (line.HasValue) CaptureError(Value, cause, line.Value);
                 else CaptureError(Value, cause);
+#endif
                 capturedGuest = value as GuestObject;
             }
 
             internal Exception Create(int number)
             {
                 Clear();
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+                return Value.Create(number);
+#else
                 Value.Number = number;
                 string key = "ID" + Microsoft.VisualBasic.CompilerServices.Conversions.ToString(Value.Number);
                 return CreateError(Value, number, ErrorMessage(null, key, key));
+#endif
             }
         }
 
@@ -139,7 +170,13 @@ namespace ManagedILInterpreter
                 switch (method.Parameters)
                 {
                     case []: result = vm.ProjectError == null ? "" : vm.ProjectError.Value.Description; return true;
-                    case [{ ParameterType.MetadataType: MetadataType.Int32 }]: result = Conversion.ErrorToString((int)args[0]!); return true;
+                    case [{ ParameterType.MetadataType: MetadataType.Int32 }]:
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_VB
+                        result = RuntimeErrObject.ErrorToString((int)args[0]!);
+#else
+                        result = Conversion.ErrorToString((int)args[0]!);
+#endif
+                        return true;
                     default: return false;
                 }
             }

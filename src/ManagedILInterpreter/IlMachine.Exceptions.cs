@@ -20,16 +20,16 @@ namespace ManagedILInterpreter
             if (value is GuestObject guest && IsGuestAssignable(guest.Type,
                 new TypeReference("System", "Exception", module, module.TypeSystem.CoreLibrary))) return new GuestException(guest);
             hasWrappedNonException = true;
-            return new RuntimeWrappedException(value);
+            return ManagedBcl.PortableExceptionKinds.Wrap(value, module);
         }
 
         internal object? ExceptionForHandler(object value, AssemblyDefinition assembly, bool matching = false)
         {
             // CoreCLR matches typed catches against the payload in legacy assemblies. Filter and
             // catch entry unwrap an explicitly constructed wrapper after the first automatic wrap.
-            if (value is not RuntimeWrappedException wrapped || (!matching && !hasWrappedNonException)) return value;
+            if (!ManagedBcl.PortableExceptionKinds.TryWrappedPayload(value, out var payload) || (!matching && !hasWrappedNonException)) return value;
             bool wraps = exceptionWrapping.GetValue(assembly, static image => new(ManagedBcl.WrapsNonExceptionThrows(image))).Enabled;
-            return wraps ? wrapped : wrapped.WrappedException;
+            return wraps ? value : payload;
         }
     }
 

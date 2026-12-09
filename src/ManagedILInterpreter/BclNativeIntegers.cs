@@ -14,8 +14,7 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            if (signed ? TryNativeBitOperation<nint>(method, args, out result) :
-                TryNativeBitOperation<nuint>(method, args, out result))
+            if (TryNativeBitOperation(signed, method, args, out result))
             {
                 return true;
             }
@@ -39,8 +38,10 @@ namespace ManagedILInterpreter
                 case ("get_Size", 0): result = IntPtr.Size; return true;
                 case ("get_MaxValue" or "get_MinValue", 0) when !method.HasThis && method.Parameters.Count == 0 &&
                     ValidScalarSignature(method) && Matches(method.ReturnType, method.DeclaringType):
-                    result = signed ? (object)(method.Name == "get_MaxValue" ? nint.MaxValue : nint.MinValue) :
-                        method.Name == "get_MaxValue" ? nuint.MaxValue : nuint.MinValue;
+                    bool maximum = method.Name == "get_MaxValue";
+                    result = signed ? (object)unchecked((nint)(IntPtr.Size == 8
+                        ? (maximum ? long.MaxValue : long.MinValue) : (maximum ? int.MaxValue : int.MinValue))) :
+                        unchecked((nuint)(maximum ? (IntPtr.Size == 8 ? ulong.MaxValue : uint.MaxValue) : 0));
                     return true;
                 case ("get_Zero", 0): result = Number(0); return true;
                 case ("BigMul", 3) when !method.HasThis && ValidScalarSignature(method) &&
@@ -99,18 +100,27 @@ namespace ManagedILInterpreter
             var lower = (VmReference?)args[2] ?? throw new NullReferenceException();
             if (signed)
             {
-                nint high = nint.BigMul(NumberArgument<nint>(args[0]), NumberArgument<nint>(args[1]), out nint low);
+                nint left = NumberArgument<nint>(args[0]), right = NumberArgument<nint>(args[1]);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BITS
+                nint high = PortableNativeMultiply.SignedNative(left, right, out nint low);
+#else
+                nint high = nint.BigMul(left, right, out nint low);
+#endif
                 lower.Value = low;
                 return high;
             }
 
-            nuint unsignedHigh = nuint.BigMul(NumberArgument<nuint>(args[0]), NumberArgument<nuint>(args[1]), out nuint unsignedLow);
+            nuint unsignedLeft = NumberArgument<nuint>(args[0]), unsignedRight = NumberArgument<nuint>(args[1]);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BITS
+            nuint unsignedHigh = PortableNativeMultiply.UnsignedNative(unsignedLeft, unsignedRight, out nuint unsignedLow);
+#else
+            nuint unsignedHigh = nuint.BigMul(unsignedLeft, unsignedRight, out nuint unsignedLow);
+#endif
             lower.Value = unsignedLow;
             return unsignedHigh;
         }
 
-        private static bool TryNativeBitOperation<T>(MethodReference method, object?[] args, out object? result)
-            where T : struct, IBinaryInteger<T>
+        private static bool TryNativeBitOperation(bool signed, MethodReference method, object?[] args, out object? result)
         {
             result = null;
             bool rotate = method.Name is "RotateLeft" or "RotateRight";
@@ -127,17 +137,32 @@ namespace ManagedILInterpreter
 
             // Only a real native integer may enter numeric bit operations. VM references,
             // function handles and managed pointers have no numeric representation here.
-            var value = NumberArgument<T>(args[0]);
-            result = method.Name switch
+            nuint value = signed ? unchecked((nuint)NumberArgument<nint>(args[0])) : NumberArgument<nuint>(args[0]);
+            bool negative = signed && unchecked((nint)value) < 0;
+            if (method.Name == "IsPow2")
             {
-                "LeadingZeroCount" => T.LeadingZeroCount(value),
-                "TrailingZeroCount" => T.TrailingZeroCount(value),
-                "PopCount" => T.PopCount(value),
-                "RotateLeft" => T.RotateLeft(value, (int)args[1]!),
-                "RotateRight" => T.RotateRight(value, (int)args[1]!),
-                "Log2" => T.Log2(value),
-                _ => T.IsPow2(value)
+                result = !negative && BitOperations.IsPow2(value);
+                return true;
+            }
+            if (negative && method.Name == "Log2")
+            {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BITS
+                PortableArgumentGuard.Check(unchecked((nint)value), nameof(value), includeZero: false);
+#else
+                result = nint.Log2(unchecked((nint)value));
+                return true;
+#endif
+            }
+            nuint bits = method.Name switch
+            {
+                "LeadingZeroCount" => (nuint)BitOperations.LeadingZeroCount(value),
+                "TrailingZeroCount" => (nuint)BitOperations.TrailingZeroCount(value),
+                "PopCount" => (nuint)BitOperations.PopCount(value),
+                "RotateLeft" => BitOperations.RotateLeft(value, (int)args[1]!),
+                "RotateRight" => BitOperations.RotateRight(value, (int)args[1]!),
+                _ => (nuint)BitOperations.Log2(value)
             };
+            result = signed ? (object)unchecked((nint)bits) : bits;
             return true;
         }
     }

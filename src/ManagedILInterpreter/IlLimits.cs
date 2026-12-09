@@ -15,9 +15,9 @@ namespace ManagedILInterpreter
 
         public IlLimits(long maximumInstructions, TimeSpan maximumDuration, int maximumCallDepth)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumInstructions);
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumCallDepth);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(maximumCallDepth, HighestCallDepth);
+            PortableHostGuards.ThrowIfNegativeOrZero(maximumInstructions);
+            PortableHostGuards.ThrowIfNegativeOrZero(maximumCallDepth);
+            PortableHostGuards.ThrowIfGreaterThan(maximumCallDepth, HighestCallDepth);
             if (maximumDuration <= TimeSpan.Zero)
             {
                 throw new ArgumentOutOfRangeException(nameof(maximumDuration));

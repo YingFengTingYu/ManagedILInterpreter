@@ -47,7 +47,7 @@ namespace ManagedILInterpreter
                             hint is NativeType.None or NativeType.LPStr or NativeType.LPWStr or NativeType.LPTStr or Utf8StringHint or NativeType.BStr)
             {
                 var format = hint is NativeType.None ? (wide ? NativeType.LPWStr : NativeType.LPStr) :
-                    hint == NativeType.LPTStr ? (OperatingSystem.IsWindows() ? NativeType.LPWStr : Utf8StringHint) : hint;
+                    hint == NativeType.LPTStr ? (PortableHostPlatform.IsWindows() ? NativeType.LPWStr : Utf8StringHint) : hint;
                 return new(type, size, NativeValueKind.StringPointer) { StringFormat = format };
             }
             if (descriptor is FixedArrayMarshalInfo array && type is ArrayType vector && vector.IsVector && array.Size > 0)
@@ -271,7 +271,7 @@ namespace ManagedILInterpreter
             }
         }
 
-        private static Encoding AnsiMarshalEncoding => OperatingSystem.IsWindows()
+        private static Encoding AnsiMarshalEncoding => PortableHostPlatform.IsWindows()
             ? CodePagesEncodingProvider.Instance.GetEncoding(0) ?? Encoding.UTF8 : Encoding.UTF8;
         private static string? TransferInlineText(NativeValue plan, Span<byte> bytes, string? text, bool write)
         {
@@ -281,7 +281,7 @@ namespace ManagedILInterpreter
                 if (!write)
                 {
                     int terminator = chars.IndexOf('\0');
-                    return new string(terminator < 0 ? chars : chars[..terminator]);
+                    return PortableHostUtilities.StringFromSpan(terminator < 0 ? chars : chars[..terminator]);
                 }
                 text.AsSpan()[..Math.Min(text?.Length ?? 0, plan.Count - 1)].CopyTo(chars); return null;
             }

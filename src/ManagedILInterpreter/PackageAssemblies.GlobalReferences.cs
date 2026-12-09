@@ -53,11 +53,33 @@ namespace ManagedILInterpreter
                 member.Name = metadata.GetString(row.Name);
                 int number = MetadataTokens.GetRowNumber(handle);
                 member.MetadataToken = new MetadataToken(TokenType.MemberRef, number);
-                ref var references = ref CecilMemberReferences(CecilGlobalReferenceFields.Metadata.GetValue(module)!);
-                (references ??= new MemberReference[metadata.MemberReferences.Count])[number - 1] = member;
+                SetCecilMemberReference(CecilGlobalReferenceFields.Metadata.GetValue(module)!,
+                    metadata.MemberReferences.Count, number - 1, member);
             }
         }
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+        private static class CecilGlobalReflection
+        {
+            internal static readonly MethodInfo Decode = PortableHostReflection.Method(
+                CecilGlobalReferenceFields.Reader.FieldType, "ReadMemberReferenceSignature", typeof(uint), typeof(TypeReference));
+            internal static readonly FieldInfo References =
+                PortableHostReflection.Field(CecilGlobalReferenceFields.Metadata.FieldType, "MemberReferences");
+        }
+
+        private static MemberReference DecodeCecilMemberReference(object reader, uint signature, TypeReference owner) =>
+            (MemberReference)PortableHostReflection.Invoke(CecilGlobalReflection.Decode, reader, signature, owner)!;
+
+        private static void SetCecilMemberReference(object metadata, int count, int index, MemberReference member)
+        {
+            if (CecilGlobalReflection.References.GetValue(metadata) is not MemberReference[] references)
+            {
+                references = new MemberReference[count];
+                CecilGlobalReflection.References.SetValue(metadata, references);
+            }
+            references[index] = member;
+        }
+#else
         [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ReadMemberReferenceSignature")]
         private static extern MemberReference DecodeCecilMemberReference(
             [UnsafeAccessorType("Mono.Cecil.MetadataReader, Mono.Cecil")] object reader, uint signature, TypeReference owner);
@@ -65,5 +87,9 @@ namespace ManagedILInterpreter
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "MemberReferences")]
         private static extern ref MemberReference?[]? CecilMemberReferences(
             [UnsafeAccessorType("Mono.Cecil.MetadataSystem, Mono.Cecil")] object metadata);
+
+        private static void SetCecilMemberReference(object metadata, int count, int index, MemberReference member) =>
+            (CecilMemberReferences(metadata) ??= new MemberReference[count])[index] = member;
+#endif
     }
 }

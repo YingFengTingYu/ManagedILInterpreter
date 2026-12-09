@@ -10,7 +10,7 @@ namespace ManagedILInterpreter
         internal const string SetMemberBinderName = "System.Dynamic.SetMemberBinder";
 
         private sealed record DynamicBinderState(string Owner, BclType? ConversionType, string? MemberName, bool Flag);
-        private static readonly ConditionalWeakTable<GuestObject, DynamicBinderState> DynamicBinders = new();
+        private static readonly PortableResettableWeakTable<GuestObject, DynamicBinderState> DynamicBinders = new();
 
         private static bool TryDynamicBinder(ManagedVm vm, MethodReference site, object? target, object?[] args, out object? result)
         {

@@ -112,7 +112,7 @@ namespace ManagedILInterpreter
                 for (int i = 0; i < lengths.Length; i++)
                 {
                     int length = (int)args[i + 1]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(length, lengths.Length == 1 ? "length" : $"length{i + 1}");
+                    PortableHostGuards.ThrowIfNegative(length, lengths.Length == 1 ? "length" : $"length{i + 1}");
                     lengths[i] = length;
                 }
             }
@@ -200,7 +200,7 @@ namespace ManagedILInterpreter
             bool singleLength = args[1] is int;
             if (args[1] is int length)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(length);
+                PortableHostGuards.ThrowIfNegative(length);
                 lengths = [length];
             }
             else

@@ -59,7 +59,7 @@ internal static partial class ManagedBcl
         long milliseconds = TimerMilliseconds(args[0]!);
         if (args.Length >= 2 && CapabilityType(method.Parameters[1].ParameterType, TimeProviderName))
         {
-            ArgumentNullException.ThrowIfNull(args[1], "timeProvider");
+            PortableHostGuards.ThrowIfNull(args[1], "timeProvider");
             if (args[1] is not TaskService) throw new NotSupportedException("This session uses the system time provider.");
         }
         object token = IsCancellationToken(method.Parameters[^1].ParameterType) ? args[^1]! : CancellationToken.None;

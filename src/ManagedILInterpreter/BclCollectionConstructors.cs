@@ -69,8 +69,7 @@ namespace ManagedILInterpreter
             {
                 var comparer = hasComparer ? args[^1] : null;
                 var equality = hasComparer ? ResolveEqualityComparer(vm, key, parameters[^1].ParameterType, comparer) : new GuestKeyComparer(vm, key);
-                var map = new BclDictionary(type, equality, comparer);
-                map.Items.EnsureCapacity(capacity);
+                var map = new BclDictionary(type, equality, comparer, capacity);
                 if (source != null)
                 {
                     foreach (var item in source)

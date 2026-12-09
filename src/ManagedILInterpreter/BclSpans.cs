@@ -389,7 +389,7 @@ namespace ManagedILInterpreter
                     }
 
                     var length = (int)args[1]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(length);
+                    PortableHostGuards.ThrowIfNegative(length);
                     int stride = vm.MemorySize(element);
                     if (length == 0 && (args[0] is null || args[0] is nint zero && zero == 0))
                     {
@@ -609,7 +609,7 @@ namespace ManagedILInterpreter
 
             if (span.Storage is string text)
             {
-                return new string(text.AsSpan(span.Start, span.Length));
+                return text.Substring(span.Start, span.Length);
             }
 
             if (span.Storage is char[] chars)
@@ -617,7 +617,7 @@ namespace ManagedILInterpreter
                 return new string(chars, span.Start, span.Length);
             }
 
-            return string.Create(span.Length, (vm, span), static (result, state) =>
+            return PortableHostUtilities.CreateString(span.Length, (vm, span), static (result, state) =>
                         {
                             for (int i = 0; i < result.Length; i++) { state.vm.Tick(); result[i] = (char)state.span.Address(state.vm, i).Value!; }
                         });

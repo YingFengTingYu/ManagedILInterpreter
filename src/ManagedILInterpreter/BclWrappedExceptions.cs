@@ -135,13 +135,13 @@ namespace ManagedILInterpreter
                 if (construct && site.Name == ".ctor" && site.ReturnType.MetadataType == MetadataType.Void &&
                     site.Parameters is [{ ParameterType.MetadataType: MetadataType.Object }])
                 {
-                    result = new RuntimeWrappedException(args[0]!);
+                    result = PortableExceptionKinds.Wrap(args[0], site.Module);
                     return true;
                 }
-                if (target is RuntimeWrappedException wrapper && site.Name == "get_WrappedException" &&
+                if (PortableExceptionKinds.TryWrappedPayload(target, out var payload) && site.Name == "get_WrappedException" &&
                     site.Parameters.Count == 0 && site.ReturnType.MetadataType == MetadataType.Object)
                 {
-                    result = wrapper.WrappedException;
+                    result = payload;
                     return true;
                 }
             }
@@ -167,7 +167,7 @@ namespace ManagedILInterpreter
                 switch (site.FullName, target)
                 {
                     case ("System.Runtime.ExceptionServices.ExceptionDispatchInfo System.Runtime.ExceptionServices.ExceptionDispatchInfo::Capture(System.Exception)", null):
-                        ArgumentNullException.ThrowIfNull(args[0], "source");
+                        PortableHostGuards.ThrowIfNull(args[0], "source");
                         result = new GuestDispatchInfo(site.DeclaringType, args[0]!, vm.ExceptionTrace(args[0]!));
                         return true;
                     case ("System.Exception System.Runtime.ExceptionServices.ExceptionDispatchInfo::get_SourceException()", GuestDispatchInfo captured):
@@ -178,13 +178,13 @@ namespace ManagedILInterpreter
                     case ("System.Void System.Runtime.ExceptionServices.ExceptionDispatchInfo::Throw(System.Exception)", null):
                         throw new RestoredGuestException(AsException(args[0]) ?? throw new ArgumentNullException("source"), vm.ExceptionTrace(args[0]!));
                     case ("System.Exception System.Runtime.ExceptionServices.ExceptionDispatchInfo::SetCurrentStackTrace(System.Exception)", null):
-                        ArgumentNullException.ThrowIfNull(args[0], "source");
+                        PortableHostGuards.ThrowIfNull(args[0], "source");
                         vm.SetRemoteTrace(args[0]!, vm.TraceText(new GuestStackTrace(IlMachine.CaptureFrames(vm))));
                         result = args[0];
                         return true;
                     case ("System.Exception System.Runtime.ExceptionServices.ExceptionDispatchInfo::SetRemoteStackTrace(System.Exception,System.String)", null):
-                        ArgumentNullException.ThrowIfNull(args[0], "source");
-                        ArgumentNullException.ThrowIfNull(args[1], "stackTrace");
+                        PortableHostGuards.ThrowIfNull(args[0], "source");
+                        PortableHostGuards.ThrowIfNull(args[1], "stackTrace");
                         vm.SetRemoteTrace(args[0]!, (string)args[1]!);
                         result = args[0];
                         return true;
@@ -210,9 +210,9 @@ namespace ManagedILInterpreter
             {
                 result = args.Length switch
                 {
-                    0 => new System.Diagnostics.UnreachableException(),
-                    1 => new System.Diagnostics.UnreachableException((string?)args[0]),
-                    _ => new System.Diagnostics.UnreachableException((string?)args[0], AsException(args[1]))
+                    0 => PortableExceptionKinds.Unreachable(site.Module),
+                    1 => PortableExceptionKinds.Unreachable(site.Module, (string?)args[0]),
+                    _ => PortableExceptionKinds.Unreachable(site.Module, (string?)args[0], AsException(args[1]))
                 };
                 return true;
             }

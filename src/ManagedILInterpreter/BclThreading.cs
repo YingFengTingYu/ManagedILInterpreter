@@ -12,7 +12,7 @@ namespace ManagedILInterpreter
     internal partial class ManagedVm
     {
         // Every mod owns one logical execution thread. Recursive acquisition survives nested callbacks.
-        private readonly Dictionary<object, int> monitors = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, int> monitors = new(PortableIdentityComparer.Instance);
         internal GuestThreadInfo GuestThread { get; } = new(Environment.CurrentManagedThreadId, null);
         internal int GuestThreadId => GuestThread.Id;
         private int nextWorkerId;
@@ -190,7 +190,7 @@ namespace ManagedILInterpreter
                 case ("System.Diagnostics.Stopwatch", "StartNew"): result = Stopwatch.StartNew(); return true;
                 case ("System.Diagnostics.Stopwatch", "GetTimestamp"): result = Stopwatch.GetTimestamp(); return true;
                 case ("System.Diagnostics.Stopwatch", "GetElapsedTime"):
-                    result = args.Length == 1 ? Stopwatch.GetElapsedTime((long)args[0]!) : Stopwatch.GetElapsedTime((long)args[0]!, (long)args[1]!);
+                    result = args.Length == 1 ? PortableHostCollections.GetElapsedTime((long)args[0]!) : PortableHostCollections.GetElapsedTime((long)args[0]!, (long)args[1]!);
                     return true;
                 case ("System.Diagnostics.Stopwatch", _) when target is Stopwatch timer:
                     switch (method.Name)

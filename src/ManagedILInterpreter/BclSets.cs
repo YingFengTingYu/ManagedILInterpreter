@@ -1,5 +1,10 @@
 using System.Collections;
 using Mono.Cecil;
+#if NETSTANDARD2_0
+using GuestSetStorage = ManagedILInterpreter.PortableGuestSet<object?>;
+#else
+using GuestSetStorage = System.Collections.Generic.HashSet<object?>;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -13,17 +18,17 @@ namespace ManagedILInterpreter
         private const string ReadOnlyCollectionName = "System.Collections.Generic.IReadOnlyCollection`1";
         private const string EqualityInterface = "System.Collections.Generic.IEqualityComparer`1";
 
-        private sealed record BclSet(GenericInstanceType SetType, HashSet<object?> Items, object? Comparer) : IFrameworkValue
+        private sealed record BclSet(GenericInstanceType SetType, GuestSetStorage Items, object? Comparer) : IFrameworkValue
         {
             public TypeReference Type => SetType;
             public TypeReference Element => SetType.GenericArguments[0];
         }
 
-        // Keep the native struct cursor. It retains the current value and tracks the
+        // Keep the storage struct cursor. It retains the current value and tracks the
         // platform's versioning rules (successful adds invalidate it, removes do not).
         private sealed class BclSetCursor(TypeReference type, BclSet set, bool emptyInterface) : IFrameworkValue
         {
-            private HashSet<object?>.Enumerator cursor = set.Items.GetEnumerator();
+            private GuestSetStorage.Enumerator cursor = set.Items.GetEnumerator();
             public TypeReference Type => type;
             public TypeReference Element => set.Element;
             public bool MoveNext() => !emptyInterface && cursor.MoveNext();
@@ -40,7 +45,7 @@ namespace ManagedILInterpreter
                 }
                 IEnumerator boxed = cursor;
                 boxed.Reset();
-                cursor = (HashSet<object?>.Enumerator)boxed;
+                cursor = (GuestSetStorage.Enumerator)boxed;
             }
             public BclSetCursor Copy() => (BclSetCursor)MemberwiseClone();
         }
@@ -117,10 +122,10 @@ namespace ManagedILInterpreter
                 CheckLength(size);
                 var comparerObject = comparer ? args[^1] : null;
                 var equality = comparer ? ResolveEqualityComparer(vm, element, p[^1].ParameterType, comparerObject) : new GuestKeyComparer(vm, element);
-                var created = new BclSet(setType, new HashSet<object?>(size, equality), comparerObject);
+                var created = new BclSet(setType, new GuestSetStorage(size, equality), comparerObject);
                 if (fromEnumerable)
                 {
-                    ArgumentNullException.ThrowIfNull(args[0], "collection");
+                    PortableHostGuards.ThrowIfNull(args[0], "collection");
                     foreach (var item in LinqSource(vm, p[0].ParameterType, element, args[0]!))
                     {
                         vm.Tick();
@@ -170,12 +175,12 @@ namespace ManagedILInterpreter
                 case ("CopyTo", >= 1 and <= 3) when (owner == SetName || owner == CollectionName && p.Count == 2) &&
                     returns == MetadataType.Void && p[0].ParameterType is ArrayType { IsVector: true } arrayType &&
                     Matches(arrayType.ElementType, set.Element) && p.Skip(1).All(parameter => parameter.ParameterType.MetadataType == MetadataType.Int32):
-                    ArgumentNullException.ThrowIfNull(args[0], "array");
+                    PortableHostGuards.ThrowIfNull(args[0], "array");
                     var array = (Array)args[0]!;
                     int index = p.Count > 1 ? (int)args[1]! : 0;
                     int count = p.Count > 2 ? (int)args[2]! : items.Count;
-                    ArgumentOutOfRangeException.ThrowIfNegative(index);
-                    ArgumentOutOfRangeException.ThrowIfNegative(count);
+                    PortableHostGuards.ThrowIfNegative(index);
+                    PortableHostGuards.ThrowIfNegative(count);
                     if (index > array.Length - count)
                     {
                         throw new ArgumentException("The destination array is too small.");
@@ -229,7 +234,7 @@ namespace ManagedILInterpreter
             // The iterator wrapper budgets arbitrary sources and copies newly stored structs.
             IEnumerable<object?> Other(bool inserts = false)
             {
-                ArgumentNullException.ThrowIfNull(args[0], "other");
+                PortableHostGuards.ThrowIfNull(args[0], "other");
                 return ReferenceEquals(args[0], set) ? items : Enumerate();
 
                 IEnumerable<object?> Enumerate()

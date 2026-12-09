@@ -1,0 +1,87 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/ManagedILInterpreter/VisualBasicErrorReflection.cs" Link="VisualBasicErrorReflection.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableInt128.cs" Link="PortableInt128.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableIntegerConversion.cs" Link="PortableIntegerConversion.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableWideEncoding.cs" Link="PortableWideEncoding.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableWideConversions.cs" Link="PortableWideConversions.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHostIO.cs" Link="PortableHostIO.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableBufferWriter.cs" Link="PortableBufferWriter.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableTaskWait.cs" Link="PortableTaskWait.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableRune.cs" Link="PortableRune.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortablePriorityQueue.cs" Link="PortablePriorityQueue.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableNativeMultiply.cs" Link="PortableNativeMultiply.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableArgumentGuard.cs" Link="PortableArgumentGuard.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableBitOperations.cs" Link="PortableBitOperations.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableScalarBits.cs" Link="PortableScalarBits.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableBitConverter.cs" Link="PortableBitConverter.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHalf.cs" Link="PortableHalf.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHalfMath.cs" Link="PortableHalfMath.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableTimeSpanGuid.cs" Link="PortableTimeSpanGuid.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableBinaryFloat.cs" Link="PortableBinaryFloat.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableMathBits.cs" Link="PortableMathBits.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableVisualBasicError.cs" Link="PortableVisualBasicError.cs" />
+    <EmbeddedResource Include="../../../src/ManagedILInterpreter/PortableVisualBasicMessages.resx" LogicalName="ManagedILInterpreter.PortableVisualBasicMessages.resources" />
+    <PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortablePrimitiveInteger.cs" Link="PortablePrimitiveInteger.cs" />
+    <InternalsVisibleTo Include="VisualBasicOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortablePrimitiveInteger.Parsing.cs" Link="PortablePrimitiveInteger.Parsing.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableBigInteger.cs" Link="PortableBigInteger.cs" />
+    <InternalsVisibleTo Include="PrimitiveIntegerOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableScalarOverloads.cs" Link="PortableScalarOverloads.cs" />
+    <InternalsVisibleTo Include="BigIntegerOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableDecimalNumber.cs" Link="PortableDecimalNumber.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableWideParsing.cs" Link="PortableWideParsing.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableNumberLexer.cs" Link="PortableNumberLexer.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableFloatParsing.cs" Link="PortableFloatParsing.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableSingleExp.cs" Link="PortableSingleExp.cs" />
+    <InternalsVisibleTo Include="SingleExpOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableNumericFormatting.cs" Link="PortableNumericFormatting.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableSingleLog.cs" Link="PortableSingleLog.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableDoubleLog2.cs" Link="PortableDoubleLog2.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableTranscendental.cs" Link="PortableTranscendental.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableCultureOverload.cs" Link="PortableCultureOverload.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHostPrimitives.cs" Link="PortableHostPrimitives.cs" />
+    <InternalsVisibleTo Include="HostPrimitivesOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHostCollections.cs" Link="PortableHostCollections.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHostUtilities.cs" Link="PortableHostUtilities.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableRingCollections.cs" Link="PortableRingCollections.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableGuestSet.cs" Link="PortableGuestSet.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableListenerAccept.cs" Link="PortableListenerAccept.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableCollation.cs" Link="PortableCollation.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableFilePattern.cs" Link="PortableFilePattern.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableCompression/**/*.cs" />
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <InternalsVisibleTo Include="PortableCompressionOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableHostTextIO.cs" Link="PortableHostTextIO.cs" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableResettableWeakTable.cs" Link="PortableResettableWeakTable.cs" />
+    <InternalsVisibleTo Include="HostCollectionsOracle" />
+    <InternalsVisibleTo Include="CollationOracle" />
+    <InternalsVisibleTo Include="CultureOracle" />
+    <Compile Include="../../../src/ManagedILInterpreter/PortableFloatingContracts.cs" Link="PortableFloatingContracts.cs" />
+    <InternalsVisibleTo Include="FloatingContractsOracle" />
+    <InternalsVisibleTo Include="TranscendentalOracle" />
+    <InternalsVisibleTo Include="DoubleLogOracle" />
+    <InternalsVisibleTo Include="SingleLogOracle" />
+    <InternalsVisibleTo Include="NumericFormattingOracle" />
+    <InternalsVisibleTo Include="FloatParsingOracle" />
+    <InternalsVisibleTo Include="WideParsingOracle" />
+    <InternalsVisibleTo Include="DecimalOracle" />
+    <InternalsVisibleTo Include="ScalarOverloadsOracle" />
+    <InternalsVisibleTo Include="HalfOracle" />
+    <InternalsVisibleTo Include="WideOracle" />
+    <InternalsVisibleTo Include="ScalarAdapterOracle" />
+    <InternalsVisibleTo Include="BitOracle" />
+    <InternalsVisibleTo Include="ConversionOracle" />
+    <InternalsVisibleTo Include="WideCastOracle" />
+    <InternalsVisibleTo Include="OldHostComponentSmoke" />
+    <PackageReference Include="System.Text.Json" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

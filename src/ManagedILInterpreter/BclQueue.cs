@@ -7,9 +7,20 @@ namespace ManagedILInterpreter
     {
         private const string QueueName = "System.Collections.Concurrent.ConcurrentQueue`1";
         private const string ProducerConsumerName = "System.Collections.Concurrent.IProducerConsumerCollection`1";
-        private sealed record BclQueue(GenericInstanceType Type, ConcurrentQueue<object?> Items) : IFrameworkValue
+        private sealed class BclQueue(GenericInstanceType type, ConcurrentQueue<object?> items) : IFrameworkValue
         {
+            public GenericInstanceType Type => type;
             TypeReference IFrameworkValue.Type => Type;
+            private ConcurrentQueue<object?> storage = items;
+            public ConcurrentQueue<object?> Items => Volatile.Read(ref storage);
+            public void Clear()
+            {
+#if NETSTANDARD2_0
+                Interlocked.Exchange(ref storage, new ConcurrentQueue<object?>());
+#else
+                Items.Clear();
+#endif
+            }
             public TypeReference Element => Type.GenericArguments[0];
         }
 
@@ -57,7 +68,7 @@ namespace ManagedILInterpreter
                     result = found; return true;
                 case ("get_IsEmpty", 0): result = q.Items.IsEmpty; return true;
                 case ("get_Count", 0): result = q.Items.Count; return true;
-                case ("Clear", 0): q.Items.Clear(); return true;
+                case ("Clear", 0): q.Clear(); return true;
                 case ("ToArray", 0):
                     var snapshot = q.Items.ToArray();
                     var array = vm.NewArray(q.Element, GenericContext.Empty, snapshot.Length);

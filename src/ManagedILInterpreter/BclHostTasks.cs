@@ -134,7 +134,7 @@ namespace ManagedILInterpreter
                 Exception? fault = null;
                 try
                 {
-                    if (!result.Pending.IsCompletedSuccessfully)
+                    if (result.Pending.Status != TaskStatus.RanToCompletion)
                     {
                         result.Pending.GetAwaiter().GetResult();
                     }

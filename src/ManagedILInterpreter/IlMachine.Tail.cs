@@ -33,7 +33,7 @@ namespace ManagedILInterpreter
     {
         internal void ValidateTransferLayout(MethodDefinition method)
         {
-            var state = validation.GetOrCreateValue(method);
+            var state = validation.GetValue(method, static _ => new());
             if (state.Transfers)
             {
                 return;
@@ -241,7 +241,7 @@ namespace ManagedILInterpreter
             private void Jump(MethodReference destination)
             {
                 object? receiver = Method.HasThis ? arguments[0] : null;
-                Transfer(destination, generics, receiver, Method.HasThis ? arguments[1..] : arguments, false, null);
+                Transfer(destination, generics, receiver, Method.HasThis ? PortableHostCollections.CopyRange(arguments, 1..) : arguments, false, null);
             }
 
             private void Transfer(MethodReference target, GenericContext bindings, object? receiver, object?[] args,

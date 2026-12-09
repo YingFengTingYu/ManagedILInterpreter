@@ -242,7 +242,7 @@ namespace ManagedILInterpreter
                     throw new VmFaultException($"Layout of a struct containing references is runtime-specific: '{type}'.");
                 }
 
-                bool wide = definition.IsUnicodeClass || definition.IsAutoClass && OperatingSystem.IsWindows();
+                bool wide = definition.IsUnicodeClass || definition.IsAutoClass && PortableHostPlatform.IsWindows();
                 var member = marshaled && field.HasMarshalInfo
                     ? MarshaledField(fieldType, field.MarshalInfo, depth + 1, wide)
                     : Layout(fieldType, depth + 1, marshaled, wide, transferable: transferable);
@@ -377,7 +377,7 @@ namespace ManagedILInterpreter
                 NativeType.U4 or NativeType.I4 or NativeType.R4 or NativeType.Boolean or NativeType.Error => 4,
                 NativeType.U8 or NativeType.I8 or NativeType.R8 or NativeType.Currency => 8,
                 NativeType.Int or NativeType.UInt or NativeType.LPStr or NativeType.LPWStr or NativeType.LPTStr or
-                    NativeType.BStr or NativeType.Func or (NativeType)System.Runtime.InteropServices.UnmanagedType.LPUTF8Str => IntPtr.Size,
+                    NativeType.BStr or NativeType.Func or (NativeType)48 /* UnmanagedType.LPUTF8Str */ => IntPtr.Size,
                 _ => throw new VmFaultException($"Unsupported field marshal descriptor '{type}'.")
             };
             return (size, size);

@@ -110,7 +110,7 @@ namespace ManagedILInterpreter
                 case "AcceptTcpClientAsync":
                     var clientType = ((GenericInstanceType)method.ReturnType).GenericArguments[0];
                     session.ReserveAccept();
-                    result = HostTask(vm, method.ReturnType, args.Length == 0 ? null : args[0], native.AcceptTcpClientAsync,
+                    result = HostTask(vm, method.ReturnType, args.Length == 0 ? null : args[0], token => PortableListenerAccept.AcceptAsync(native, token),
                         client => session.TrackClient(clientType, client), static client => client.Dispose(), session.ReleaseAccept);
                     return true;
                 default:
@@ -146,13 +146,13 @@ namespace ManagedILInterpreter
 
             internal TcpListener Create(IPEndPoint endpoint)
             {
-                ObjectDisposedException.ThrowIf(disposed, this);
+                PortableHostGuards.ThrowIfDisposed(disposed, this);
                 if (!endpoints.Contains(endpoint))
                 {
                     throw new UnauthorizedAccessException("The game has not allowed this TCP listener endpoint.");
                 }
 
-                if (OperatingSystem.IsBrowser())
+                if (PortableHostPlatform.IsBrowser())
                 {
                     throw new PlatformNotSupportedException("The browser does not support TCP listeners.");
                 }
@@ -161,7 +161,9 @@ namespace ManagedILInterpreter
                 return CreateNativeListener(endpoint);
             }
 
+#if !NETSTANDARD2_0
             [UnsupportedOSPlatform("browser")]
+#endif
             private TcpListener CreateNativeListener(IPEndPoint endpoint)
             {
                 var listener = new TcpListener(endpoint);
@@ -179,7 +181,7 @@ namespace ManagedILInterpreter
 
             internal void Start(TcpListener listener, int? backlog)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(backlog.GetValueOrDefault(), nameof(backlog));
+                PortableHostGuards.ThrowIfNegative(backlog.GetValueOrDefault(), nameof(backlog));
                 if (!listeners.Contains(listener))
                 {
                     RequireSocketCapacity();
@@ -212,7 +214,7 @@ namespace ManagedILInterpreter
 
             internal TcpClientValue TrackClient(TypeReference type, TcpClient client)
             {
-                ObjectDisposedException.ThrowIf(disposed, this);
+                PortableHostGuards.ThrowIfDisposed(disposed, this);
                 var value = new TcpClientValue(type, client, this);
                 clients.Add(value);
                 return value;
@@ -229,14 +231,14 @@ namespace ManagedILInterpreter
 
             private void RequireSocketCapacity()
             {
-                ObjectDisposedException.ThrowIf(disposed, this);
+                PortableHostGuards.ThrowIfDisposed(disposed, this);
                 if (listeners.Count + clients.Count + reservedAccepts >= MaxOpenSockets)
                 {
                     throw new VmLimitException("Too many open or pending mod TCP sockets.");
                 }
             }
 
-            internal void RequireOwned(TcpClientValue value) => ObjectDisposedException.ThrowIf(!clients.Contains(value), value.Client);
+            internal void RequireOwned(TcpClientValue value) => PortableHostGuards.ThrowIfDisposed(!clients.Contains(value), value.Client);
 
             internal void Close(TcpClientValue value)
             {

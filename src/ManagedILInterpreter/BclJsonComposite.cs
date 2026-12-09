@@ -17,7 +17,7 @@ namespace ManagedILInterpreter
             {
                 switch (value)
                 {
-                    case Array array when array.GetType().IsSZArray:
+                    case Array array when PortableHostCollections.IsSzArray(array.GetType()):
                         var arrayElement = vm.ArrayElementType(array) ?? (declaredType as ArrayType)?.ElementType;
                         WriteItems(array.Cast<object?>(), CollectionElement(declaredType) ?? arrayElement);
                         return true;

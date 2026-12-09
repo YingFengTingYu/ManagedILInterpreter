@@ -55,7 +55,7 @@ namespace ManagedILInterpreter
                     vm.RunPendingFinalizers();
                     return true;
                 case ("SuppressFinalize" or "ReRegisterForFinalize", MetadataType.Void, [{ ParameterType.MetadataType: MetadataType.Object }]):
-                    ArgumentNullException.ThrowIfNull(args[0]);
+                    PortableHostGuards.ThrowIfNull(args[0]);
                     if (args[0] is ManagedVm.FinalizableObject obj)
                     {
                         obj.SetRegistration(method.Name == "ReRegisterForFinalize");

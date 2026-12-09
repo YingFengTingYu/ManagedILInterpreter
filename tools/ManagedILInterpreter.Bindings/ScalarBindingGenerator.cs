@@ -20,7 +20,15 @@ namespace ManagedILInterpreter.Bindings
 
         private static void Generate(SourceProductionContext output, Compilation compilation, string manifest)
         {
-            var declarations = new SortedDictionary<string, List<IMethodSymbol>>(StringComparer.Ordinal);
+            var declarations = new SortedDictionary<string, OwnerBindings>(StringComparer.Ordinal);
+            var constants = compilation.SyntaxTrees.FirstOrDefault()?.Options.PreprocessorSymbolNames;
+            bool portableBits = compilation.GetTypeByMetadataName("System.Numerics.BitOperations") is null ||
+                constants?.Contains("MANAGEDIL_PORTABLE_BITS") == true;
+            // A focused modern-host probe can exercise the portable 128-bit binder.
+            // It leaves Half's native method table alone until that table has every member.
+            bool forceWideInteger = constants?.Contains("MANAGEDIL_PORTABLE_WIDE_STORAGE") == true;
+            bool portableOverloads = compilation.GetTypeByMetadataName("System.Half") is null ||
+                constants?.Contains("MANAGEDIL_PORTABLE_OVERLOADS") == true;
             var sources = new StringBuilder();
             foreach (var raw in manifest.Split('\n'))
             {
@@ -32,18 +40,60 @@ namespace ManagedILInterpreter.Bindings
 
                 var parts = line.Split('|');
                 var ownerName = parts[0].Trim();
-                if (parts.Length != 2 || compilation.GetTypeByMetadataName(ownerName) is not { } owner ||
+                var hostOwner = compilation.GetTypeByMetadataName(ownerName);
+                var portableOwner = ownerName switch
+                {
+                    "System.Text.Rune" => "ManagedILInterpreter.PortableRune",
+                    "System.Numerics.BitOperations" when portableBits => "ManagedILInterpreter.PortableBitOperations",
+                    "System.Half" when hostOwner is null => "ManagedILInterpreter.PortableHalf",
+                    "System.Int128" when hostOwner is null || forceWideInteger => "ManagedILInterpreter.PortableInt128",
+                    "System.UInt128" when hostOwner is null || forceWideInteger => "ManagedILInterpreter.PortableUInt128",
+                    "System.MathF" when hostOwner is null => "ManagedILInterpreter.PortableScalar.MathFBits",
+                    _ => null
+                };
+                var owner = (portableOwner is null ? null : compilation.GetTypeByMetadataName(portableOwner)) ?? hostOwner;
+                var supplement = ownerName switch
+                {
+                    "System.String" when portableOverloads => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableStringOverloads"),
+                    "System.Text.Encoding" when portableOverloads => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableEncodingOverloads"),
+                    "System.DateTime" when portableOverloads => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableDateTimeOverloads"),
+                    "System.DateTimeOffset" when portableOverloads => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableDateTimeOffsetOverloads"),
+                    "System.Globalization.CultureInfo" when portableOverloads =>
+                        compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableCultureOverload"),
+                    "System.Buffers.Binary.BinaryPrimitives" when portableOverloads || forceWideInteger =>
+                        compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableEndianOverloads"),
+                    "System.BitConverter" when compilation.GetTypeByMetadataName("System.Half") is null || forceWideInteger =>
+                        compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableBitConverter"),
+                    "System.SByte" or "System.Byte" or "System.Int16" or "System.UInt16" or "System.Int32" or "System.UInt32" or
+                        "System.Int64" or "System.UInt64" or "System.Char" or "System.Single" or "System.Double" or "System.Decimal"
+                        when portableBits => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableScalar." +
+                            ownerName.Substring("System.".Length) + "Bits"),
+                    "System.Guid" or "System.TimeSpan" or "System.Math" or "System.MathF" => compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableScalar." +
+                        ownerName.Substring("System.".Length) + "Bits"),
+                    _ => null
+                };
+                if (parts.Length != 2 || owner is null ||
                     declarations.ContainsKey(ownerName))
                 {
                     output.ReportDiagnostic(Diagnostic.Create(InvalidDeclaration, Location.None, "Invalid or repeated owner: " + line));
                     continue;
                 }
-                var methods = new List<IMethodSymbol>();
-                declarations.Add(ownerName, methods);
+                var methods = new List<Binding>();
+                declarations.Add(ownerName, new OwnerBindings(owner.IsValueType, methods));
                 foreach (var name in parts[1].Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
                 {
-                    var members = owner.GetMembers(name).OfType<IMethodSymbol>().Where(Eligible).ToArray();
-                    if (members.Length == 0 || methods.Any(m => m.MetadataName == name))
+                    var decimalRound = ownerName == "System.Decimal" && name == "Round" &&
+                        (portableOverloads || constants?.Contains("MANAGEDIL_PORTABLE_DECIMAL") == true) ?
+                        compilation.GetTypeByMetadataName("ManagedILInterpreter.PortableDecimalNumber") : null;
+                    var helpers = new[] { decimalRound, supplement }.Where(type => type != null).Distinct<INamedTypeSymbol?>(SymbolEqualityComparer.Default)
+                        .SelectMany(type => type!.GetMembers(name == ".ctor" ? "Construct" : name)
+                            .Concat(name == ".ctor" ? Enumerable.Empty<ISymbol>() : type.GetMembers(name + "_Instance")))
+                        .OfType<IMethodSymbol>().Where(m => Eligible(m) && m.IsStatic)
+                        .Select(m => new Binding(ownerName, m, name, helper: true));
+                    var members = helpers.Concat(owner.GetMembers(name).OfType<IMethodSymbol>().Where(Eligible)
+                            .Select(m => new Binding(ownerName, m, m.MetadataName, helper: false)))
+                        .GroupBy(Signature, StringComparer.Ordinal).Select(group => group.First()).ToArray();
+                    if (members.Length == 0 || methods.Any(m => m.Name == name))
                     {
                         output.ReportDiagnostic(Diagnostic.Create(InvalidDeclaration, Location.None,
                             "Missing, unsupported or repeated member: " + ownerName + "." + name));
@@ -71,7 +121,7 @@ namespace ManagedILInterpreter.Bindings
                 sources.Append("    private static bool Bind").Append(declaration.Key.Replace(".", ""))
                     .AppendLine("(ManagedVm vm, MethodReference method, object? target, object?[] args, bool construct, out object? result) {")
                     .AppendLine("        result = null;").AppendLine("        switch (method.FullName) {");
-                foreach (var method in declaration.Value.OrderBy(Signature, StringComparer.Ordinal))
+                foreach (var method in declaration.Value.Methods.OrderBy(Signature, StringComparer.Ordinal))
                 {
                     EmitCall(sources, method);
                 }
@@ -102,18 +152,59 @@ namespace ManagedILInterpreter.Bindings
             "System.Globalization.NumberFormatInfo" or "System.Globalization.DateTimeFormatInfo";
 
         private static string MetadataName(ITypeSymbol type) => type is IArrayTypeSymbol { Rank: 1 } array
-            ? MetadataName(array.ElementType) + "[]" : type.ContainingNamespace + "." + type.MetadataName;
+            ? MetadataName(array.ElementType) + "[]" :
+            HostTypeName(type) switch
+            {
+                "ManagedILInterpreter.PortableRune" => "System.Text.Rune",
+                "ManagedILInterpreter.PortableBitOperations" => "System.Numerics.BitOperations",
+                "ManagedILInterpreter.PortableHalf" => "System.Half",
+                "ManagedILInterpreter.PortableInt128" => "System.Int128",
+                "ManagedILInterpreter.PortableUInt128" => "System.UInt128",
+                "ManagedILInterpreter.PortableBitConverter" => "System.BitConverter",
+                var name when name.StartsWith("ManagedILInterpreter.PortableScalar.", StringComparison.Ordinal) &&
+                    name.EndsWith("Bits", StringComparison.Ordinal) =>
+                    "System." + name.Substring("ManagedILInterpreter.PortableScalar.".Length,
+                        name.Length - "ManagedILInterpreter.PortableScalar.".Length - "Bits".Length),
+                var name => name
+            };
 
-        private static string Signature(IMethodSymbol method) => MetadataName(method.ReturnType) + " " +
-            MetadataName(method.ContainingType) + "::" + method.MetadataName + "(" +
-            string.Join(",", method.Parameters.Select(p => MetadataName(p.Type) + (p.RefKind != RefKind.None ? "&" : ""))) + ")";
+        private static string HostTypeName(ITypeSymbol type) => type is IArrayTypeSymbol { Rank: 1 } array
+            ? HostTypeName(array.ElementType) + "[]" : type.ContainingNamespace + "." + type.MetadataName;
+
+        private sealed class OwnerBindings(bool isValueType, List<Binding> methods)
+        {
+            public bool IsValueType { get; } = isValueType;
+            public List<Binding> Methods { get; } = methods;
+        }
+
+        // Helpers retain the guest shape, even when a receiver becomes a host
+        // parameter or a value constructor becomes a factory method.
+        private sealed class Binding(string owner, IMethodSymbol method, string name, bool helper)
+        {
+            public string Owner { get; } = owner;
+            public IMethodSymbol Method { get; } = method;
+            public string Name { get; } = name;
+            public bool IsHelper { get; } = helper;
+            public bool Constructor => Name == ".ctor";
+            public bool HelperInstance => IsHelper && Method.Name.EndsWith("_Instance", StringComparison.Ordinal);
+            public bool IsStatic => Method.IsStatic && !Constructor && !HelperInstance;
+            public bool PropertyGet => Method.MethodKind == MethodKind.PropertyGet ||
+                (IsHelper && Name.StartsWith("get_", StringComparison.Ordinal));
+            public bool ValueType => Constructor && (IsHelper ? Method.ReturnType.IsValueType : Method.ContainingType.IsValueType);
+            public IEnumerable<IParameterSymbol> Parameters => Method.Parameters.Skip(HelperInstance ? 1 : 0);
+        }
+
+        private static string Signature(Binding binding) =>
+            (binding.Constructor ? "System.Void" : MetadataName(binding.Method.ReturnType)) + " " +
+            binding.Owner + "::" + binding.Name + "(" +
+            string.Join(",", binding.Parameters.Select(p => MetadataName(p.Type) + (p.RefKind != RefKind.None ? "&" : ""))) + ")";
 
         // Rows use only compiler-provided names. Keep a compact string per owner so AOT
         // builds do not construct hundreds of arrays, Cecil objects and delegates on startup.
-        private static void EmitMetadata(StringBuilder source, SortedDictionary<string, List<IMethodSymbol>> declarations)
+        private static void EmitMetadata(StringBuilder source, SortedDictionary<string, OwnerBindings> declarations)
         {
-            var enums = declarations.Values.SelectMany(members => members).SelectMany(m =>
-                m.Parameters.Select(p => p.Type).Concat(new[] { m.ReturnType })).Where(t => t.TypeKind == TypeKind.Enum)
+            var enums = declarations.Values.SelectMany(owner => owner.Methods).SelectMany(m =>
+                m.Parameters.Select(p => p.Type).Concat(new[] { m.Method.ReturnType })).Where(t => t.TypeKind == TypeKind.Enum)
                 .Select(MetadataName).Concat(new[] { "System.Runtime.InteropServices.LayoutKind", "System.Runtime.InteropServices.CharSet",
                     "System.Reflection.MemberTypes" })
                 .Distinct().OrderBy(n => n, StringComparer.Ordinal).ToArray();
@@ -130,9 +221,9 @@ namespace ManagedILInterpreter.Bindings
             source.AppendLine("    private static readonly (string Name, bool ValueType)[] GeneratedOwners = [");
             foreach (var group in declarations)
             {
-                if (group.Value.Count != 0)
+                if (group.Value.Methods.Count != 0)
                 {
-                    source.Append("        (\"").Append(group.Key).Append("\", ").Append(group.Value[0].ContainingType.IsValueType ? "true" : "false").AppendLine("),");
+                    source.Append("        (\"").Append(group.Key).Append("\", ").Append(group.Value.IsValueType ? "true" : "false").AppendLine("),");
                 }
             }
             source.AppendLine("    ];");
@@ -141,13 +232,14 @@ namespace ManagedILInterpreter.Bindings
             {
                 source.Append("        \"").Append(group.Key).Append("\" => ");
                 var rows = new List<string>();
-                foreach (var method in group.Value.OrderBy(Signature, StringComparer.Ordinal))
+                foreach (var binding in group.Value.Methods.OrderBy(Signature, StringComparer.Ordinal))
                 {
-                    var flags = (method.IsStatic ? "s" : "i") +
-                        (method.MethodKind == MethodKind.PropertyGet ? "p" : "-") +
+                    var method = binding.Method;
+                    var flags = (binding.IsStatic ? "s" : "i") +
+                        (binding.PropertyGet ? "p" : "-") +
                         (method.IsVirtual || method.IsOverride || method.IsAbstract ? "v" : "-");
-                    var columns = new List<string> { flags, method.MetadataName, TypeCode(method.ReturnType) };
-                    foreach (var p in method.Parameters)
+                    var columns = new List<string> { flags, binding.Name, binding.Constructor ? "vSystem.Void" : TypeCode(method.ReturnType) };
+                    foreach (var p in binding.Parameters)
                     {
                         var kind = p.RefKind == RefKind.Out ? "o" : p.RefKind == RefKind.Ref ? "r" : "-";
                         columns.Add(kind + TypeCode(p.Type));
@@ -172,22 +264,24 @@ namespace ManagedILInterpreter.Bindings
             _ => "v" + Convert.ToString(constant, System.Globalization.CultureInfo.InvariantCulture)
         };
 
-        private static void EmitCall(StringBuilder source, IMethodSymbol method)
+        private static void EmitCall(StringBuilder source, Binding binding)
         {
-            bool constructor = method.MethodKind == MethodKind.Constructor;
-            var type = "global::" + MetadataName(method.ContainingType);
-            source.Append("            case \"").Append(Signature(method)).Append("\" when ")
-                .Append(method.IsStatic ? "!method.HasThis" : "method.HasThis")
-                .AppendLine(constructor ? method.ContainingType.IsValueType ? " && (construct || target is VmReference): {" :
+            var method = binding.Method;
+            var guestParameters = binding.Parameters.ToArray();
+            bool constructor = binding.Constructor;
+            var type = "global::" + HostTypeName(method.ContainingType);
+            source.Append("            case \"").Append(Signature(binding)).Append("\" when ")
+                .Append(binding.IsStatic ? "!method.HasThis" : "method.HasThis")
+                .AppendLine(constructor ? binding.ValueType ? " && (construct || target is VmReference): {" :
                     " && construct: {" : " && !construct: {");
-            var arguments = method.Parameters.Select((p, i) =>
+            var arguments = guestParameters.Select((p, i) =>
             {
                 if (p.RefKind == RefKind.Out)
                 {
                     return "out var output" + i;
                 }
 
-                string cast = "(global::" + MetadataName(p.Type) + ")";
+                string cast = "(global::" + HostTypeName(p.Type) + ")";
                 if (p.RefKind == RefKind.Ref)
                 {
                     source.Append("                var output").Append(i).Append(" = ").Append(cast)
@@ -205,11 +299,15 @@ namespace ManagedILInterpreter.Bindings
                 source.Append("                var operand = ").Append(arguments[0]).AppendLine(";");
                 arguments[0] = "operand";
             }
-            string call = method.MethodKind switch
+            string call = binding.IsHelper
+                ? type + "." + method.Name + "(" + string.Join(", ", binding.HelperInstance
+                    ? new[] { "(global::" + HostTypeName(method.Parameters[0].Type) + ")target!" }.Concat(arguments)
+                    : arguments) + ")"
+                : method.MethodKind switch
             {
                 MethodKind.Constructor => "new " + type + parameters,
                 MethodKind.PropertyGet => receiver + "." + method.AssociatedSymbol!.Name,
-                MethodKind.Conversion => "(global::" + MetadataName(method.ReturnType) + ")" + arguments[0],
+                MethodKind.Conversion => "(global::" + HostTypeName(method.ReturnType) + ")" + arguments[0],
                 MethodKind.UserDefinedOperator => arguments.Length == 1 ? Operator(operation) + arguments[0] :
                     arguments[0] + " " + Operator(operation) + " " + arguments[1],
                 _ => receiver + "." + method.Name + parameters
@@ -224,6 +322,16 @@ namespace ManagedILInterpreter.Bindings
                 call = "(vm.Profile.InvariantGlobalization ? " + invariantCall + " : " + call + ")";
             }
 
+            if (binding.IsHelper && binding.Owner == "System.String" && binding.HelperInstance &&
+                guestParameters.Length != 0 && MetadataName(guestParameters[guestParameters.Length - 1].Type) == "System.StringComparison")
+            {
+                var mapped = (string[])arguments.Clone();
+                mapped[mapped.Length - 1] = "InvariantComparison(" + mapped[mapped.Length - 1] + ")";
+                string helperReceiver = "(global::System.String)target!";
+                string invariantHelper = type + "." + method.Name + "(" + string.Join(", ", new[] { helperReceiver }.Concat(mapped)) + ")";
+                call = "(vm.Profile.InvariantGlobalization ? " + invariantHelper + " : " + call + ")";
+            }
+
             if (method.ReturnType is IArrayTypeSymbol)
             {
                 call = "vm.TrackScalarArray((ArrayType)method.ReturnType, " + call + ")";
@@ -234,14 +342,14 @@ namespace ManagedILInterpreter.Bindings
             }
 
             source.Append("                result = ").Append(call).AppendLine(";");
-            for (var i = 0; i < method.Parameters.Length; i++)
+            for (var i = 0; i < guestParameters.Length; i++)
             {
-                if (method.Parameters[i].RefKind is RefKind.Out or RefKind.Ref)
+                if (guestParameters[i].RefKind is RefKind.Out or RefKind.Ref)
                 {
                     source.Append("                ((VmReference)args[").Append(i).Append("]!).Value = output").Append(i).AppendLine(";");
                 }
             }
-            if (constructor && method.ContainingType.IsValueType)
+            if (constructor && binding.ValueType)
             {
                 source.AppendLine("                if (!construct) { ((VmReference)target!).Value = result; result = null; }");
             }

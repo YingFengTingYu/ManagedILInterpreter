@@ -307,7 +307,7 @@ namespace ManagedILInterpreter
 
             if (maximal.Length > 1)
             {
-                throw new System.Runtime.AmbiguousImplementationException($"Ambiguous interface implementation of '{site.FullName}'.");
+                throw ManagedBcl.PortableExceptionKinds.Ambiguous($"Ambiguous interface implementation of '{site.FullName}'.", site.Module);
             }
 
             throw new EntryPointNotFoundException($"Missing interface implementation of '{site.FullName}'.");

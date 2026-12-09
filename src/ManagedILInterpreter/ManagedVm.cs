@@ -18,7 +18,7 @@ namespace ManagedILInterpreter
         internal AssemblyDefinition? EntryAssembly { get; private set; }
         internal RuntimeProfile Profile => profile;
         private readonly Dictionary<string, TypeState> statics = new(StringComparer.Ordinal);
-        private readonly ConditionalWeakTable<PackageAssemblies, Dictionary<string, TypeState>> scopedStatics = new();
+        private readonly PortableResettableWeakTable<PackageAssemblies, Dictionary<string, TypeState>> scopedStatics = new();
         private readonly ConditionalWeakTable<Array, TypeReference> arrayTypes = new();
         internal readonly Dictionary<string, WeakReference<ManagedBcl.BclType>> ReflectedTypes = new(StringComparer.Ordinal);
         private readonly AssemblyTypeCache<string, ManagedBcl.BclType> reflectedTypeRoots = new();
@@ -69,7 +69,7 @@ namespace ManagedILInterpreter
                 throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumInstructions} instructions.");
             }
 
-            if ((instructions & 255) == 0 && Stopwatch.GetElapsedTime(started) > limits.MaximumDuration)
+            if ((instructions & 255) == 0 && PortableHostCollections.GetElapsedTime(started) > limits.MaximumDuration)
             {
                 throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumDuration} at {instructions} instructions.");
             }
@@ -298,6 +298,7 @@ namespace ManagedILInterpreter
             }
 
             var def = selected.Method;
+            if (receiver != null && IsVirtualPythonTerminalProbe(def)) return false;
             bool runtimeAsync = IsRuntimeAsync(def);
             if (runtimeAsync)
             {
@@ -308,7 +309,7 @@ namespace ManagedILInterpreter
             {
                 throw new NotSupportedException("Variable-argument calls require an interpreted CIL call site and target.");
             }
-            if (assemblies.IsStreamModule(def.Module) && !validation.GetOrCreateValue(def).Reachable)
+            if (assemblies.IsStreamModule(def.Module) && !validation.GetValue(def, static _ => new()).Reachable)
             {
                 CheckReachableMethods([def]);
             }
@@ -586,7 +587,7 @@ namespace ManagedILInterpreter
         private TypeState InitializeType(TypeReference owner, TypeDefinition definition)
         {
             var stateTable = PackageAssemblies.CustomTypeScope(owner) is { } scope
-                ? scopedStatics.GetOrCreateValue(scope) : statics;
+                ? scopedStatics.GetValue(scope, static _ => new()) : statics;
             var key = TypeKey(owner);
             if (stateTable.TryGetValue(key, out var state))
             {

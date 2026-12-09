@@ -102,7 +102,7 @@ namespace ManagedILInterpreter
             }
 
             var scope = PackageAssemblies.Scope(type);
-            return (scope.Name, Convert.ToHexString(scope.PublicKeyToken ?? [])) is
+            return (scope.Name, PortableHostHex.ToHexString(scope.PublicKeyToken ?? [])) is
                 ("System.Private.CoreLib", "7CEC85D7BEA7798E") or ("System.Runtime", "B03F5F7F11D50A3A") ? length : 0;
         }
 

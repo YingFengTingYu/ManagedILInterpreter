@@ -8,7 +8,7 @@ namespace ManagedILInterpreter
     {
         private sealed class NrbfReader(ManagedVm vm, ModuleDefinition module)
         {
-            private readonly Dictionary<ClassRecord, object> instances = new(ReferenceEqualityComparer.Instance);
+            private readonly Dictionary<ClassRecord, object> instances = new(PortableIdentityComparer.Instance);
             private readonly Queue<(ClassRecord Record, object Instance)> pending = [];
             private readonly Dictionary<(string Assembly, string Name), TypeDefinition> types = [];
             private readonly Dictionary<TypeDefinition, FieldDefinition[]> layouts = [];

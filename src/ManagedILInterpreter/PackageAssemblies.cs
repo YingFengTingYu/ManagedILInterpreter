@@ -23,18 +23,18 @@ namespace ManagedILInterpreter
         private static readonly Dictionary<string, byte[]> FrameworkLibraryHashes = new(StringComparer.Ordinal)
         {
             ["System.Linq.Expressions, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"] =
-                Convert.FromHexString("F7E56E569AFD44AE435A326908C4BD2F6D12462979CBFF50E2EAEA4CE53FECCD"),
+                PortableHostHex.FromHexString("F7E56E569AFD44AE435A326908C4BD2F6D12462979CBFF50E2EAEA4CE53FECCD"),
             ["System.Linq.Expressions, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"] =
-                Convert.FromHexString("A4FCBD909BB6FDD8A058C06F23BD149A9DFB0B9462C2F757DBBC1DA9DFD583E4"),
+                PortableHostHex.FromHexString("A4FCBD909BB6FDD8A058C06F23BD149A9DFB0B9462C2F757DBBC1DA9DFD583E4"),
             ["Microsoft.CSharp, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"] =
-                Convert.FromHexString("6447482369DD392E2DCD615422C058EF3E82561C4F9027B84AF3B530F492BE4F"),
+                PortableHostHex.FromHexString("6447482369DD392E2DCD615422C058EF3E82561C4F9027B84AF3B530F492BE4F"),
             ["Microsoft.CSharp, Version=10.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a"] =
-                Convert.FromHexString("B48D497A3EC9EF5CF7FD1EEAF01E6F77673D8852C9C04A25B3B513B09E1F1C0B")
+                PortableHostHex.FromHexString("B48D497A3EC9EF5CF7FD1EEAF01E6F77673D8852C9C04A25B3B513B09E1F1C0B")
         };
         private readonly Dictionary<string, AssemblyDefinition> assemblies = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<(string Assembly, string Name), TypeDefinition> types = [];
         private readonly Dictionary<(string Assembly, string Name), AssemblyNameReference> forwarders = [];
-        private readonly Dictionary<TypeReference, TypeReference> canonicalTypes = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<TypeReference, TypeReference> canonicalTypes = new(PortableIdentityComparer.Instance);
         private readonly List<Stream> streams = [];
         private readonly Dictionary<Mono.Cecil.ModuleDefinition, (ReadOnlyMemory<byte> Data, string Path)> images = [];
 
@@ -177,7 +177,7 @@ namespace ManagedILInterpreter
                 !metadata.StringComparer.Equals(identity.Name, "Microsoft.CSharp")) return null;
             var name = metadata.GetString(identity.Name);
             if (!FrameworkLibraryHashes.TryGetValue(identity.GetAssemblyName().FullName!, out var expected) ||
-                !SHA256.HashData(image.Span).AsSpan().SequenceEqual(expected))
+                !PortableHostHash.Sha256(image.Span).AsSpan().SequenceEqual(expected))
             {
                 throw new InvalidDataException($"Unsupported bundled framework library '{name}' in '{path}'. Include an unmodified supported {name}.dll.");
             }
@@ -213,7 +213,7 @@ namespace ManagedILInterpreter
             && name.PublicKeyToken is not { Length: > 0 };
 
         internal static bool IsFSharp(AssemblyNameReference name) => name.Name == "FSharp.Core" &&
-            Convert.ToHexString(name.PublicKeyToken ?? []) == PlatformKey;
+            PortableHostHex.ToHexString(name.PublicKeyToken ?? []) == PlatformKey;
 
         internal static bool IsFramework(AssemblyNameReference name)
         {
@@ -230,7 +230,7 @@ namespace ManagedILInterpreter
                 return true;
             }
 
-            return (name.Name, Convert.ToHexString(name.PublicKeyToken ?? [])) switch
+            return (name.Name, PortableHostHex.ToHexString(name.PublicKeyToken ?? [])) switch
             {
                 ("System.Private.CoreLib", "7CEC85D7BEA7798E") or ("mscorlib", "B77A5C561934E089")
                     or ("netstandard", "CC7B13FFCD2DDD51") or ("WindowsBase", "31BF3856AD364E35") => true,
@@ -486,7 +486,7 @@ namespace ManagedILInterpreter
             if (!imageHashes.TryGetValue(module, out var hash))
             {
                 if (!ScopeFor(module).images.TryGetValue(module, out var image)) return false;
-                imageHashes.Add(module, hash = SHA256.HashData(image.Data.Span));
+                imageHashes.Add(module, hash = PortableHostHash.Sha256(image.Data.Span));
             }
             return hash.AsSpan().SequenceEqual(sha256);
         }

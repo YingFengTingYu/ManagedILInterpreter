@@ -5,10 +5,19 @@ namespace ManagedILInterpreter;
 internal partial class ManagedVm
 {
     // Only these NuGet implementation images have the lookup semantics below.
-    private static readonly byte[] Dlr135 = Convert.FromHexString("F360F3D511F79FA7AE3405AF079CDE22AFD17B43D924816E7D91E70B029E0B17");
-    private static readonly byte[] Python342 = Convert.FromHexString("F4241CB57E9F1418286CDE29B4D3B386C63983C5CA5DC70215A2992F41684A61");
+    private static readonly byte[] Dlr135 = PortableHostHex.FromHexString("F360F3D511F79FA7AE3405AF079CDE22AFD17B43D924816E7D91E70B029E0B17");
+    private static readonly byte[] Python342 = PortableHostHex.FromHexString("F4241CB57E9F1418286CDE29B4D3B386C63983C5CA5DC70215A2992F41684A61");
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<TypeDefinition, HashSet<string>> extensionNames = new();
+
+    // Guest standard I/O is buffered/redirected. On Unix this pinned IronPython
+    // method would otherwise probe native file descriptors via Mono.Unix.
+    // Do not run or authorize any native import to answer the virtual terminal query.
+    private bool IsVirtualPythonTerminalProbe(MethodDefinition method) =>
+        profile.SystemInformation && Environment.OSVersion.Platform == PlatformID.Unix &&
+        method.HasThis && !method.HasParameters &&
+        method.FullName == "System.Boolean IronPython.Runtime.StreamBox::IsConsoleStream()" &&
+        assemblies.HasImageSha256(method.Module, Python342);
 
     private bool MayDeclareExtension(TypeReference type, string name)
     {

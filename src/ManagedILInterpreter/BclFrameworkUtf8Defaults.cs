@@ -1,6 +1,5 @@
 using System.Buffers;
 using System.Text;
-using System.Text.Unicode;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -115,8 +114,7 @@ namespace ManagedILInterpreter
                 var text = SpanInput<char>(vm, chars.Slice(0, charsWritten));
                 vm.ChargeBlock(destination.Length);
                 var encoded = new byte[destination.Length];
-                var status = Utf8.FromUtf16(text, encoded, out _, out int bytesWritten,
-                    replaceInvalidSequences: false, isFinalBlock: true);
+                var status = PortableHostUtilities.Utf8FromUtf16(text, encoded, out _, out int bytesWritten);
                 // Even a short or invalid result can contain an encoded prefix. Only
                 // the bytes written by the encoder are copied to the caller's destination.
                 WriteFormattedNumber(vm, destination, encoded, bytesWritten);

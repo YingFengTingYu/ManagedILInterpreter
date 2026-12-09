@@ -56,7 +56,7 @@ namespace ManagedILInterpreter
                             }
                             break;
                         case ("System.Int32", int arity):
-                            ArgumentOutOfRangeException.ThrowIfNegative(arity, "genericParameterCount");
+                            PortableHostGuards.ThrowIfNegative(arity, "genericParameterCount");
                             query.GenericArity = arity;
                             break;
                         case ("System.String", null): throw new ArgumentNullException("name");

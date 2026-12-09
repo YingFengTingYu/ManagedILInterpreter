@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -8,7 +7,7 @@ namespace ManagedILInterpreter
         internal const string WeakTableCallbackName = "System.Runtime.CompilerServices.ConditionalWeakTable`2/CreateValueCallback";
         private sealed record WeakTable(TypeReference Type) : IFrameworkValue
         {
-            internal ConditionalWeakTable<object, object?> Entries { get; } = new();
+            internal PortableResettableWeakTable<object, object?> Entries { get; } = new();
         }
 
         private static bool TryWeakTable(ManagedVm vm, MethodReference site, object? target, object?[] args, bool construct, out object? result)

@@ -127,8 +127,8 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            ArgumentNullException.ThrowIfNull(array);
-            if (array is not Array source || !source.GetType().IsSZArray)
+            PortableHostGuards.ThrowIfNull(array);
+            if (array is not Array source || !PortableHostCollections.IsSzArray(source.GetType()))
             {
                 throw new InvalidCastException(input.FullName);
             }

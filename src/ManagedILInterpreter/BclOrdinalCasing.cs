@@ -28,8 +28,8 @@ namespace ManagedILInterpreter
 
             vm.ChargeBlock(text.Length);
             int start = 0;
-            while (start < text.Length && char.IsAscii(text[start]) &&
-                !(upper ? char.IsAsciiLetterLower(text[start]) : char.IsAsciiLetterUpper(text[start])))
+            while (start < text.Length && PortableHostUtilities.IsAscii(text[start]) &&
+                !(upper ? PortableHostUtilities.IsAsciiLetterLower(text[start]) : PortableHostUtilities.IsAsciiLetterUpper(text[start])))
             {
                 start++;
             }
@@ -40,7 +40,7 @@ namespace ManagedILInterpreter
             }
 
             // The CLR allocates when it reaches non-ASCII input, even if its contents stay the same.
-            return string.Create(text.Length, (text, upper, start), static (output, state) =>
+            return PortableHostUtilities.CreateString(text.Length, (text, upper, start), static (output, state) =>
             {
                 state.text.AsSpan(0, state.start).CopyTo(output);
                 OrdinalCase(state.text.AsSpan(state.start), output[state.start..], state.upper);

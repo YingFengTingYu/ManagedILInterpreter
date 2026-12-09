@@ -214,13 +214,13 @@ namespace ManagedILInterpreter
 
         private static void CopyLinkedList(ManagedVm vm, BclLinkedList list, object? destination, int index, bool untyped)
         {
-            ArgumentNullException.ThrowIfNull(destination, "array");
+            PortableHostGuards.ThrowIfNull(destination, "array");
             var shape = destination as GuestRectangularArray;
             var array = shape?.Storage ?? destination as Array ?? throw new ArgumentException("Incompatible destination array type.", "array");
             if ((shape?.Rank ?? array.Rank) != 1 || (shape?.LowerBound(0) ?? array.GetLowerBound(0)) != 0)
                 throw new ArgumentException("The destination must be a zero-based, one-dimensional array.", "array");
 
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            PortableHostGuards.ThrowIfNegative(index);
             if (!untyped && index > array.Length) throw new ArgumentOutOfRangeException(nameof(index));
             if (array.Length - index < list.Count) throw new ArgumentException("The destination array has insufficient space.");
 

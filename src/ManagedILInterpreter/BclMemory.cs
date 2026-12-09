@@ -360,9 +360,14 @@ namespace ManagedILInterpreter
             CheckLength(bytes.Length);
             if (bytes.Storage is byte[] array)
             {
+#if NETSTANDARD2_0
+                if (!writing) return stream.Read(array, bytes.Start, bytes.Length);
+                stream.Write(array, bytes.Start, bytes.Length);
+#else
                 var slice = array.AsSpan(bytes.Start, bytes.Length);
                 if (!writing) return stream.Read(slice);
                 stream.Write(slice);
+#endif
                 return null;
             }
 
@@ -370,11 +375,19 @@ namespace ManagedILInterpreter
             if (writing)
             {
                 for (int i = 0; i < buffer.Length; i++) buffer[i] = (byte)bytes.Address(vm, i).Value!;
+#if NETSTANDARD2_0
+                stream.Write(buffer, 0, buffer.Length);
+#else
                 stream.Write(buffer);
+#endif
                 return null;
             }
 
+#if NETSTANDARD2_0
+            int count = stream.Read(buffer, 0, buffer.Length);
+#else
             int count = stream.Read(buffer);
+#endif
             for (int i = 0; i < count; i++) bytes.Address(vm, i).Value = buffer[i];
             return count;
         }

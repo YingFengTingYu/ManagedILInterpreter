@@ -32,9 +32,9 @@ public sealed partial class IlSession
     /// <summary>Inspects dependencies and statically reachable calls without invoking guest code.</summary>
     public static IlCompatibilityReport Inspect(IlPackage package, IlSessionOptions? options = null, params IlPackage[] libraries)
     {
-        ArgumentNullException.ThrowIfNull(package);
-        ArgumentNullException.ThrowIfNull(libraries);
-        foreach (var library in libraries) ArgumentNullException.ThrowIfNull(library);
+        PortableHostGuards.ThrowIfNull(package);
+        PortableHostGuards.ThrowIfNull(libraries);
+        foreach (var library in libraries) PortableHostGuards.ThrowIfNull(library);
         var report = new IlCompatibilityReport();
         using var vm = CreateVm(options ?? new(), package, null);
         try

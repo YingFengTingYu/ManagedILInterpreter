@@ -51,12 +51,12 @@ namespace ManagedILInterpreter
         {
             if (site.Name == "DefineDynamicAssembly" || construct && site.Name == ".ctor")
             {
-                ArgumentNullException.ThrowIfNull(args[0], "name");
+                PortableHostGuards.ThrowIfNull(args[0], "name");
             }
 
             if (construct && site.FullName == DynamicMethodConstructor)
             {
-                ArgumentNullException.ThrowIfNull(args[3], "owner");
+                PortableHostGuards.ThrowIfNull(args[3], "owner");
                 if (args[4] is true)
                 {
                     if (args[3] is BclType { Metadata: var owner })

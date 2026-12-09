@@ -101,7 +101,7 @@ namespace ManagedILInterpreter
                 case "get_Default":
                     result = DefaultStreamContext(vm, site.DeclaringType); return true;
                 case "GetLoadContext":
-                    ArgumentNullException.ThrowIfNull(args[0], "assembly");
+                    PortableHostGuards.ThrowIfNull(args[0], "assembly");
                     result = args[0] switch
                     {
                         GuestAssembly guest => ContextOf(vm, site.DeclaringType, guest.Definition),
@@ -166,7 +166,7 @@ namespace ManagedILInterpreter
                     result = ReflectModuleAssembly(named.MainModule);
                     return true;
                 case "LoadFromStream" when target is GuestLoadContext context:
-                    ArgumentNullException.ThrowIfNull(args[0], "assembly");
+                    PortableHostGuards.ThrowIfNull(args[0], "assembly");
                     EnsureActive(context);
                     var image = ReadImage(args[0]!);
                     var pdb = args.Length == 2 && args[1] != null ? ReadImage(args[1]!) : null;
@@ -292,13 +292,13 @@ namespace ManagedILInterpreter
         internal sealed class AssemblyTypeCache<TKey, TValue> where TKey : notnull
         {
             private readonly Dictionary<TKey, TValue> session = [];
-            private readonly ConditionalWeakTable<PackageAssemblies, Dictionary<TKey, TValue>> scoped = new();
+            private readonly PortableResettableWeakTable<PackageAssemblies, Dictionary<TKey, TValue>> scoped = new();
 
             internal Dictionary<TKey, TValue> For(TypeReference type) =>
                 ForScope(PackageAssemblies.CacheScope(type));
 
             internal Dictionary<TKey, TValue> ForScope(PackageAssemblies? scope) =>
-                scope == null ? session : scoped.GetOrCreateValue(scope);
+                scope == null ? session : scoped.GetValue(scope, static _ => new());
 
             internal void Clear()
             {

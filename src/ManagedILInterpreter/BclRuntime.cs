@@ -1,3 +1,9 @@
+#if MANAGEDIL_PORTABLE_WIDE_STORAGE && !NETSTANDARD2_0
+using Half = ManagedILInterpreter.PortableHalf;
+using Int128 = ManagedILInterpreter.PortableInt128;
+using UInt128 = ManagedILInterpreter.PortableUInt128;
+#endif
+
 using System.Text;
 using Mono.Cecil;
 
@@ -63,7 +69,7 @@ namespace ManagedILInterpreter
             {
                 // A framework sort may wrap a comparer failure, including when another collection enumerates it.
                 // Keep interpreter faults outside guest exception handlers.
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error.GetBaseException());
+                PortableHostGuards.Rethrow(error.GetBaseException());
                 throw;
             }
         }
@@ -309,11 +315,11 @@ namespace ManagedILInterpreter
             {
                 if (method.Name == "ThrowIfNullOrEmpty")
                 {
-                    ArgumentException.ThrowIfNullOrEmpty((string?)args[0], (string?)args[1]);
+                    PortableHostGuards.ThrowIfNullOrEmpty((string?)args[0], (string?)args[1]);
                 }
                 else
                 {
-                    ArgumentException.ThrowIfNullOrWhiteSpace((string?)args[0], (string?)args[1]);
+                    PortableHostGuards.ThrowIfNullOrWhiteSpace((string?)args[0], (string?)args[1]);
                 }
 
                 return true;
@@ -326,7 +332,7 @@ namespace ManagedILInterpreter
             if (owner == "System.ArgumentNullException" && name == "ThrowIfNull" && !method.HasThis && method.ReturnType.MetadataType == MetadataType.Void &&
                 method.Parameters is [{ ParameterType.MetadataType: MetadataType.Object }, { ParameterType.MetadataType: MetadataType.String }])
             {
-                ArgumentNullException.ThrowIfNull(args[0], (string?)args[1]);
+                PortableHostGuards.ThrowIfNull(args[0], (string?)args[1]);
                 return true;
             }
             if (TryFormatterConverter(method, target, args, construct, out result))
@@ -547,7 +553,7 @@ namespace ManagedILInterpreter
                 case "System.Array":
                     if (!method.HasThis && method.FullName == "System.Int32 System.Array::get_MaxLength()")
                     {
-                        result = Array.MaxLength;
+                        result = PortableHostUtilities.ArrayMaxLength;
                         return true;
                     }
                     return TryArrayShape(vm, method, target, args, out result) ||
@@ -825,11 +831,11 @@ namespace ManagedILInterpreter
                 "System.Reflection.AmbiguousMatchException" => value is System.Reflection.AmbiguousMatchException,
                 "System.Reflection.InvalidFilterCriteriaException" => value is System.Reflection.InvalidFilterCriteriaException,
                 "System.Reflection.ReflectionTypeLoadException" => value is System.Reflection.ReflectionTypeLoadException,
-                "System.Runtime.AmbiguousImplementationException" => value is System.Runtime.AmbiguousImplementationException,
+                "System.Runtime.AmbiguousImplementationException" => PortableExceptionKinds.IsAmbiguous(value),
                 "System.EntryPointNotFoundException" => value is EntryPointNotFoundException,
                 "System.BadImageFormatException" => value is BadImageFormatException,
                 "System.TypeLoadException" => value is TypeLoadException,
-                RuntimeWrappedExceptionName => value is System.Runtime.CompilerServices.RuntimeWrappedException &&
+                RuntimeWrappedExceptionName => PortableExceptionKinds.TryWrappedPayload(value, out _) &&
                     CapabilityType(closedType, RuntimeWrappedExceptionName),
                 "System.IO.FileNotFoundException" => value is FileNotFoundException,
                 "System.IO.FileLoadException" => value is FileLoadException,
@@ -887,7 +893,7 @@ namespace ManagedILInterpreter
                 "System.PlatformNotSupportedException" => value is PlatformNotSupportedException,
                 "System.InsufficientExecutionStackException" => value is InsufficientExecutionStackException,
                 "System.NotImplementedException" => value is NotImplementedException,
-                "System.Diagnostics.UnreachableException" => value is System.Diagnostics.UnreachableException,
+                "System.Diagnostics.UnreachableException" => PortableExceptionKinds.IsUnreachable(value),
                 "System.Collections.Generic.KeyNotFoundException" => value is KeyNotFoundException,
                 _ => false
             };
@@ -942,8 +948,9 @@ namespace ManagedILInterpreter
             System.Runtime.InteropServices.OSPlatform platform => platform.ToString(),
             string or char or bool or Rune or Index or System.Range or Version => value.ToString()!,
             IFormattable scalar when value is byte or sbyte or short or ushort or int or uint or long or ulong or Int128 or UInt128
-                or Half or float or double or decimal or Guid or DateTime or DateTimeOffset or DateOnly or TimeOnly
+                or Half or float or double or decimal or Guid or DateTime or DateTimeOffset
                 or TimeSpan or nint or nuint => scalar.ToString(null, vm.Profile.CurrentCulture),
+            IFormattable scalar when PortableHostUtilities.IsDateOrTimeOnly(value) => scalar.ToString(null, vm.Profile.CurrentCulture),
             Array array when vm.ArrayElementType(array) is { } element => ReflectionDisplayName(element) + "[]",
             Array array => array.ToString()!,
             _ => "System.Object"

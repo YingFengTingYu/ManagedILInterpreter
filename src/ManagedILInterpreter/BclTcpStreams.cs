@@ -266,8 +266,8 @@ namespace ManagedILInterpreter
             {
                 var array = (byte[]?)args[0] ?? throw new ArgumentNullException("buffer");
                 int offset = (int)args[1]!, count = (int)args[2]!;
-                ArgumentOutOfRangeException.ThrowIfNegative(offset);
-                ArgumentOutOfRangeException.ThrowIfNegative(count);
+                PortableHostGuards.ThrowIfNegative(offset);
+                PortableHostGuards.ThrowIfNegative(count);
                 if (count > array.Length - offset)
                 {
                     throw new ArgumentOutOfRangeException(nameof(count));
@@ -292,7 +292,7 @@ namespace ManagedILInterpreter
             if (!read)
             {
                 return HostTask(vm, resultType, token, ct => ct.IsCancellationRequested
-                    ? ValueTask.FromCanceled(ct) : stream.WriteAsync(buffer.ToArray(), ct), release: release);
+                    ? PortableHostTextIO.FromCanceled(ct) : stream.WriteAsync(buffer.ToArray(), ct), release: release);
             }
 
             byte[]? incoming = null;
@@ -300,7 +300,7 @@ namespace ManagedILInterpreter
             {
                 if (ct.IsCancellationRequested)
                 {
-                    return ValueTask.FromCanceled<int>(ct);
+                    return PortableHostTextIO.FromCanceled<int>(ct);
                 }
                 incoming = new byte[buffer.Length];
                 return stream.ReadAsync(incoming.AsMemory(), ct);

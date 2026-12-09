@@ -27,8 +27,8 @@ namespace ManagedILInterpreter
             var array = args[0] as Array ?? throw new ArgumentNullException("array");
             int index = range ? (int)args[1]! : 0;
             int length = range ? (int)args[2]! : array.Length;
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            PortableHostGuards.ThrowIfNegative(index);
+            PortableHostGuards.ThrowIfNegative(length);
             if (array.Length - index < length)
             {
                 throw new ArgumentException("Offset and length exceed the bounds of the array.");
@@ -81,8 +81,8 @@ namespace ManagedILInterpreter
             var array = (Array?)args[0] ?? throw new ArgumentNullException("array");
             int index = args.Length == 1 ? 0 : (int)args[1]!;
             int length = args.Length == 1 ? array.Length : (int)args[2]!;
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            PortableHostGuards.ThrowIfNegative(index);
+            PortableHostGuards.ThrowIfNegative(length);
             if (array.Length - index < length) throw new ArgumentException("Offset and length exceed the bounds of the array.");
             vm.ChargeBlock(length);
             Array.Reverse(array, index, length);
@@ -137,8 +137,8 @@ namespace ManagedILInterpreter
                 order = OrderingComparer(vm, element, comparerType, comparerType == null ? null : args[^1]);
             }
 
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            PortableHostGuards.ThrowIfNegative(index);
+            PortableHostGuards.ThrowIfNegative(length);
             if (array.Length - index < length)
             {
                 throw new ArgumentException("Offset and length exceed the bounds of the array.");

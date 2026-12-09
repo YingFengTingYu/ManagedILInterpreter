@@ -16,7 +16,7 @@ namespace ManagedILInterpreter
         private static Array DefineEmitGenericParameters(ManagedVm vm, MethodReference site, IGenericParameterProvider owner, object? input)
         {
             if (owner.HasGenericParameters) throw new InvalidOperationException("Generic parameters are already defined.");
-            ArgumentNullException.ThrowIfNull(input, "names");
+            PortableHostGuards.ThrowIfNull(input, "names");
             var names = (Array)input;
             if (names.Length == 0 || names.Length > ushort.MaxValue)
                 throw new ArgumentException("Invalid number of generic parameters.", "names");
@@ -209,8 +209,8 @@ namespace ManagedILInterpreter
             };
             if (memberName == null || args.Length != 2) return false;
 
-            ArgumentNullException.ThrowIfNull(args[0], "type");
-            ArgumentNullException.ThrowIfNull(args[1], memberName);
+            PortableHostGuards.ThrowIfNull(args[0], "type");
+            PortableHostGuards.ThrowIfNull(args[1], memberName);
             if (args[0] is not BclType type || type.EmitType?.Name is not ("TypeBuilder" or EmitInstantiationName))
                 throw new ArgumentException("The type must be or contain a type builder.", "type");
             var owner = type.Metadata switch

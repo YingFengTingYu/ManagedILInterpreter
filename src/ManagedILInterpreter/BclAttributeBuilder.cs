@@ -16,8 +16,8 @@ namespace ManagedILInterpreter
 
         private static AttributeBuilderData BuildAttributeData(ManagedVm vm, MethodReference site, object?[] args)
         {
-            ArgumentNullException.ThrowIfNull(args[0], "con");
-            ArgumentNullException.ThrowIfNull(args[1], "constructorArgs");
+            PortableHostGuards.ThrowIfNull(args[0], "con");
+            PortableHostGuards.ThrowIfNull(args[1], "constructorArgs");
             if (args[0] is not BclMethod { Metadata: { IsConstructor: true, IsStatic: false, IsPrivate: false } } ctor)
             {
                 throw new ArgumentException("Invalid attribute constructor.", "con");

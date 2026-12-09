@@ -313,7 +313,7 @@ namespace ManagedILInterpreter
                 Matches(method.ReturnType, owner) && method.Parameters is [var comparisonParameter] &&
                 IsFrameworkGeneric(comparisonParameter.ParameterType, "System.Comparison`1", type))
             {
-                ArgumentNullException.ThrowIfNull(args[0], "comparison");
+                PortableHostGuards.ThrowIfNull(args[0], "comparison");
                 if (args[0] is not BclDelegate callback || !vm.IsGuestAssignable(callback.Type, comparisonParameter.ParameterType))
                 {
                     throw new VmFaultException("Invalid delegate passed to Comparer<T>.Create.");

@@ -51,7 +51,7 @@ namespace ManagedILInterpreter
 
             if (construct && method.Name == ".ctor")
             {
-                var value = args.Length == 0 ? nint.Zero : (nint)args[0]!;
+                var value = args.Length == 0 ? (nint)0 : (nint)args[0]!;
                 if (value != 0 && value != -1)
                 {
                     throw new PlatformNotSupportedException("A mod cannot wrap an operating-system file handle.");

@@ -10,7 +10,7 @@ namespace ManagedILInterpreter
         private const NativeType Utf8StringHint = (NativeType)0x30;
         private sealed record MarshalChild(VmMemoryBlock Block, int Offset);
         private sealed record MarshalRecord(string Type, int Size, List<MarshalChild> Children);
-        private readonly Dictionary<object, Dictionary<long, MarshalRecord>> marshalRecords = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<object, Dictionary<long, MarshalRecord>> marshalRecords = new(PortableIdentityComparer.Instance);
 
         // Numeric values stored in guest pointer slots name bounded regions of this VM.
         // Never reuse an address when the guest frees a block and later allocates another.

@@ -50,7 +50,7 @@ namespace ManagedILInterpreter
             public int Release(ManagedVm vm, int releaseCount)
             {
                 CheckOpen();
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(releaseCount);
+                PortableHostGuards.ThrowIfNegativeOrZero(releaseCount);
                 if (releaseCount > maxCount - Count)
                 {
                     throw new SemaphoreFullException();
@@ -159,9 +159,9 @@ namespace ManagedILInterpreter
             {
                 int initialCount = (int)args[0]!;
                 int maxCount = args.Length == 1 ? int.MaxValue : (int)args[1]!;
-                ArgumentOutOfRangeException.ThrowIfNegative(initialCount);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(initialCount, maxCount);
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
+                PortableHostGuards.ThrowIfNegative(initialCount);
+                PortableHostGuards.ThrowIfGreaterThan(initialCount, maxCount);
+                PortableHostGuards.ThrowIfNegativeOrZero(maxCount);
                 var owner = target as GuestObject;
                 var created = new GuestSemaphore(method.DeclaringType, initialCount, maxCount, owner);
                 if (owner == null)

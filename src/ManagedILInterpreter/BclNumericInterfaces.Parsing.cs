@@ -1,3 +1,4 @@
+#if !NETSTANDARD2_0
 using System.Globalization;
 using System.Numerics;
 using Mono.Cecil;
@@ -88,3 +89,4 @@ namespace ManagedILInterpreter
             where T : struct, IParsable<T> => T.TryParse(text, format, out value);
     }
 }
+#endif

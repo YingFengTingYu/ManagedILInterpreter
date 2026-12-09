@@ -1,5 +1,8 @@
 using System.IO.Compression;
 using Mono.Cecil;
+#if NETSTANDARD2_0
+using ZLibCompressionOptions = ManagedILInterpreter.PortableCompressionOptions;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -77,6 +80,44 @@ namespace ManagedILInterpreter
 
         private static Stream CreateCompressionStream(string owner, Stream baseStream, string settingType, object? setting, bool leaveOpen)
         {
+#if NETSTANDARD2_0
+            PortableCompressionFormat format = owner switch
+            {
+                GZipStreamName => PortableCompressionFormat.Gzip,
+                ZLibStreamName => PortableCompressionFormat.Zlib,
+                DeflateStreamName => PortableCompressionFormat.Raw,
+                _ => throw new InvalidOperationException(owner)
+            };
+            if (settingType == CompressionOptionsName)
+            {
+                var options = ((CompressionOptions?)setting)?.Options ?? throw new ArgumentNullException("compressionOptions");
+                return new PortableCompressionStream(baseStream, format, writing: true, leaveOpen, options.CompressionLevel, options.CompressionStrategy);
+            }
+            int number = Convert.ToInt32(setting is GuestEnum item ? item.Value : setting);
+            if (settingType == CompressionModeName)
+            {
+                return number switch
+                {
+                    (int)CompressionMode.Compress => new PortableCompressionStream(baseStream, format, writing: true, leaveOpen),
+                    (int)CompressionMode.Decompress => format switch
+                    {
+                        PortableCompressionFormat.Gzip => new GZipStream(baseStream, CompressionMode.Decompress, leaveOpen),
+                        PortableCompressionFormat.Raw => new DeflateStream(baseStream, CompressionMode.Decompress, leaveOpen),
+                        _ => new PortableCompressionStream(baseStream, format, writing: false, leaveOpen)
+                    },
+                    _ => throw new ArgumentException("The value is not valid for the compression mode.", "mode")
+                };
+            }
+            int level = number switch
+            {
+                0 => -1, // Optimal
+                1 => 1,  // Fastest
+                2 => 0,  // NoCompression
+                3 => 9,  // SmallestSize
+                _ => throw new ArgumentOutOfRangeException("compressionLevel")
+            };
+            return new PortableCompressionStream(baseStream, format, writing: true, leaveOpen, level);
+#else
             if (settingType == CompressionOptionsName)
             {
                 var options = ((CompressionOptions?)setting)?.Options;
@@ -100,6 +141,7 @@ namespace ManagedILInterpreter
                 (DeflateStreamName, CompressionLevelName) => new DeflateStream(baseStream, (CompressionLevel)value, leaveOpen),
                 _ => throw new InvalidOperationException(owner)
             };
+#endif
         }
 
         private static bool TryCompression(ManagedVm vm, MethodReference method, object? target, object?[] args, bool construct, out object? result)
@@ -121,7 +163,11 @@ namespace ManagedILInterpreter
                     case "set_CompressionLevel": settings.Options.CompressionLevel = (int)args[0]!; return true;
                     case "get_CompressionStrategy": result = (int)settings.Options.CompressionStrategy; return true;
                     case "set_CompressionStrategy":
+#if NETSTANDARD2_0
+                        settings.Options.CompressionStrategy = Convert.ToInt32(args[0] is GuestEnum value ? value.Value : args[0]);
+#else
                         settings.Options.CompressionStrategy = (ZLibCompressionStrategy)Convert.ToInt32(args[0] is GuestEnum value ? value.Value : args[0]);
+#endif
                         return true;
                     default: return false;
                 }
@@ -156,7 +202,11 @@ namespace ManagedILInterpreter
                 var stream = compression.Archive switch
                 {
                     GZipStream gzip => gzip.BaseStream,
+#if NETSTANDARD2_0
+                    PortableCompressionStream portable => portable.BaseStream,
+#else
                     ZLibStream zlib => zlib.BaseStream,
+#endif
                     DeflateStream deflate => deflate.BaseStream,
                     _ => throw new InvalidOperationException()
                 };

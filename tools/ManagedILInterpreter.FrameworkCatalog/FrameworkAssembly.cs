@@ -24,7 +24,11 @@ sealed class FrameworkAssembly : IDisposable
             Culture = name.Culture,
             PublicKey = name.PublicKey,
             Attributes = name.Attributes
-        }, source.MainModule.Name, ModuleKind.Dll);
+        }, source.MainModule.Name, new ModuleParameters
+        {
+            Kind = ModuleKind.Dll,
+            AssemblyResolver = source.MainModule.AssemblyResolver
+        });
         Module.Mvid = source.MainModule.Mvid;
     }
 

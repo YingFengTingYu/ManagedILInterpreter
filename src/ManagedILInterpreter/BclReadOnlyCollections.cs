@@ -342,13 +342,13 @@ namespace ManagedILInterpreter
                 vm.IsGuestAssignable(new ArrayType(destinationElement), new ArrayType(element));
             if (untyped)
             {
-                ArgumentNullException.ThrowIfNull(destination, "array");
+                PortableHostGuards.ThrowIfNull(destination, "array");
                 if (destination is not Array array || array.Rank != 1 || array.GetLowerBound(0) != 0)
                 {
                     throw new ArgumentException("Expected a zero-based vector.", "array");
                 }
 
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                PortableHostGuards.ThrowIfNegative(index);
                 if (ReadOnlyCount(vm, view) > array.Length - index)
                 {
                     throw new ArgumentException("The destination array has insufficient space.");
@@ -369,7 +369,7 @@ namespace ManagedILInterpreter
             }
 
             var target = (Array?)destination ?? throw new ArgumentNullException("array");
-            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            PortableHostGuards.ThrowIfNegative(index);
             int count = ReadOnlyCount(vm, view);
             if (count > target.Length - index)
             {

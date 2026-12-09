@@ -1,0 +1,292 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <!-- Adapted from dotnet/runtime v10.0.15 Microsoft.VisualBasic.Core Strings.resx. MIT license: licenses/DotNetRuntime/LICENSE.TXT. -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="ID3" xml:space="preserve">
+    <value>This Error number is obsolete and no longer used.</value>
+  </data>
+  <data name="ID5" xml:space="preserve">
+    <value>Procedure call or argument is not valid.</value>
+  </data>
+  <data name="ID6" xml:space="preserve">
+    <value>Overflow.</value>
+  </data>
+  <data name="ID7" xml:space="preserve">
+    <value>Out of memory.</value>
+  </data>
+  <data name="ID9" xml:space="preserve">
+    <value>Subscript out of range.</value>
+  </data>
+  <data name="ID10" xml:space="preserve">
+    <value>This array is fixed or temporarily locked.</value>
+  </data>
+  <data name="ID11" xml:space="preserve">
+    <value>Division by zero.</value>
+  </data>
+  <data name="ID13" xml:space="preserve">
+    <value>Type mismatch.</value>
+  </data>
+  <data name="ID14" xml:space="preserve">
+    <value>Out of string space.</value>
+  </data>
+  <data name="ID16" xml:space="preserve">
+    <value>Expression too complex.</value>
+  </data>
+  <data name="ID17" xml:space="preserve">
+    <value>Can't perform requested operation.</value>
+  </data>
+  <data name="ID18" xml:space="preserve">
+    <value>User interrupt occurred.</value>
+  </data>
+  <data name="ID20" xml:space="preserve">
+    <value>Resume without error.</value>
+  </data>
+  <data name="ID28" xml:space="preserve">
+    <value>Out of stack space.</value>
+  </data>
+  <data name="ID35" xml:space="preserve">
+    <value>Sub or Function not defined.</value>
+  </data>
+  <data name="ID47" xml:space="preserve">
+    <value>Too many DLL application clients.</value>
+  </data>
+  <data name="ID48" xml:space="preserve">
+    <value>Error in loading DLL.</value>
+  </data>
+  <data name="ID49" xml:space="preserve">
+    <value>Bad DLL calling convention.</value>
+  </data>
+  <data name="ID51" xml:space="preserve">
+    <value>Internal error.</value>
+  </data>
+  <data name="ID52" xml:space="preserve">
+    <value>Bad file name or number.</value>
+  </data>
+  <data name="ID53" xml:space="preserve">
+    <value>File not found.</value>
+  </data>
+  <data name="ID54" xml:space="preserve">
+    <value>Bad file mode.</value>
+  </data>
+  <data name="ID55" xml:space="preserve">
+    <value>File already open.</value>
+  </data>
+  <data name="ID57" xml:space="preserve">
+    <value>Device I/O error.</value>
+  </data>
+  <data name="ID58" xml:space="preserve">
+    <value>File already exists.</value>
+  </data>
+  <data name="ID59" xml:space="preserve">
+    <value>Bad record length.</value>
+  </data>
+  <data name="ID61" xml:space="preserve">
+    <value>Disk full.</value>
+  </data>
+  <data name="ID62" xml:space="preserve">
+    <value>Input past end of file.</value>
+  </data>
+  <data name="ID63" xml:space="preserve">
+    <value>Bad record number.</value>
+  </data>
+  <data name="ID67" xml:space="preserve">
+    <value>Too many files.</value>
+  </data>
+  <data name="ID68" xml:space="preserve">
+    <value>Device unavailable.</value>
+  </data>
+  <data name="ID70" xml:space="preserve">
+    <value>Permission denied.</value>
+  </data>
+  <data name="ID71" xml:space="preserve">
+    <value>Disk not ready.</value>
+  </data>
+  <data name="ID74" xml:space="preserve">
+    <value>Cannot rename with different drive.</value>
+  </data>
+  <data name="ID75" xml:space="preserve">
+    <value>Path/File access error.</value>
+  </data>
+  <data name="ID76" xml:space="preserve">
+    <value>Path not found.</value>
+  </data>
+  <data name="ID91" xml:space="preserve">
+    <value>Object variable or With block variable not set.</value>
+  </data>
+  <data name="ID92" xml:space="preserve">
+    <value>For loop not initialized.</value>
+  </data>
+  <data name="ID93" xml:space="preserve">
+    <value>Pattern string is not valid.</value>
+  </data>
+  <data name="ID94" xml:space="preserve">
+    <value>This Error number is obsolete and no longer used.</value>
+  </data>
+  <data name="ID95" xml:space="preserve">
+    <value>Application-defined or object-defined error.</value>
+  </data>
+  <data name="ID96" xml:space="preserve">
+    <value>Unable to sink events of object because the object is already firing events to the maximum number of event receivers that it supports.</value>
+  </data>
+  <data name="ID97" xml:space="preserve">
+    <value>Cannot call friend function on object that is not an instance of defining class.</value>
+  </data>
+  <data name="ID98" xml:space="preserve">
+    <value>A property or method call cannot include a reference to a private object, either as an argument or as a return value.</value>
+  </data>
+  <data name="ID100" xml:space="preserve">
+    <value>Class '{0}' does not implement the System.Collections.ICollection interface.</value>
+  </data>
+  <data name="ID321" xml:space="preserve">
+    <value>File format is not valid.</value>
+  </data>
+  <data name="ID322" xml:space="preserve">
+    <value>Cannot create necessary temporary file.</value>
+  </data>
+  <data name="ID325" xml:space="preserve">
+    <value>Format in resource file is not valid.</value>
+  </data>
+  <data name="ID380" xml:space="preserve">
+    <value>Property value is not valid.</value>
+  </data>
+  <data name="ID381" xml:space="preserve">
+    <value>Property array index is not valid.</value>
+  </data>
+  <data name="ID382" xml:space="preserve">
+    <value>Set not supported at runtime.</value>
+  </data>
+  <data name="ID383" xml:space="preserve">
+    <value>Set not supported (read-only property).</value>
+  </data>
+  <data name="ID385" xml:space="preserve">
+    <value>Need property array index.</value>
+  </data>
+  <data name="ID387" xml:space="preserve">
+    <value>Set not permitted.</value>
+  </data>
+  <data name="ID393" xml:space="preserve">
+    <value>Get not supported at runtime.</value>
+  </data>
+  <data name="ID394" xml:space="preserve">
+    <value>Get not supported (write-only property).</value>
+  </data>
+  <data name="ID422" xml:space="preserve">
+    <value>Property not found.</value>
+  </data>
+  <data name="ID423" xml:space="preserve">
+    <value>Property or method not found.</value>
+  </data>
+  <data name="ID424" xml:space="preserve">
+    <value>Object required.</value>
+  </data>
+  <data name="ID429" xml:space="preserve">
+    <value>Cannot create ActiveX component.</value>
+  </data>
+  <data name="ID430" xml:space="preserve">
+    <value>Class does not support Automation or does not support expected interface.</value>
+  </data>
+  <data name="ID432" xml:space="preserve">
+    <value>File name or class name not found during Automation operation.</value>
+  </data>
+  <data name="ID438" xml:space="preserve">
+    <value>Object does not support this property or method.</value>
+  </data>
+  <data name="ID440" xml:space="preserve">
+    <value>Automation error.</value>
+  </data>
+  <data name="ID442" xml:space="preserve">
+    <value>Connection to type library or object library for remote process has been lost. Press OK for dialog to remove reference.</value>
+  </data>
+  <data name="ID443" xml:space="preserve">
+    <value>Automation object does not have a default value.</value>
+  </data>
+  <data name="ID445" xml:space="preserve">
+    <value>Object does not support this action.</value>
+  </data>
+  <data name="ID446" xml:space="preserve">
+    <value>Object does not support named arguments.</value>
+  </data>
+  <data name="ID447" xml:space="preserve">
+    <value>Object does not support current locale setting.</value>
+  </data>
+  <data name="ID448" xml:space="preserve">
+    <value>Named argument not found.</value>
+  </data>
+  <data name="ID449" xml:space="preserve">
+    <value>Argument not optional.</value>
+  </data>
+  <data name="ID450" xml:space="preserve">
+    <value>Wrong number of arguments or property assignment was not valid.</value>
+  </data>
+  <data name="ID451" xml:space="preserve">
+    <value>Property let procedure not defined and property get procedure did not return an object.</value>
+  </data>
+  <data name="ID452" xml:space="preserve">
+    <value>Ordinal is not valid.</value>
+  </data>
+  <data name="ID453" xml:space="preserve">
+    <value>Specified DLL function not found.</value>
+  </data>
+  <data name="ID454" xml:space="preserve">
+    <value>Code resource not found.</value>
+  </data>
+  <data name="ID455" xml:space="preserve">
+    <value>Code resource lock error.</value>
+  </data>
+  <data name="ID457" xml:space="preserve">
+    <value>This key is already associated with an element of this collection.</value>
+  </data>
+  <data name="ID458" xml:space="preserve">
+    <value>Variable uses an Automation type not supported in Visual Basic.</value>
+  </data>
+  <data name="ID459" xml:space="preserve">
+    <value>Object or class does not support the set of events.</value>
+  </data>
+  <data name="ID460" xml:space="preserve">
+    <value>Clipboard format is not valid.</value>
+  </data>
+  <data name="ID461" xml:space="preserve">
+    <value>Method or data member not found.</value>
+  </data>
+  <data name="ID462" xml:space="preserve">
+    <value>The remote server machine does not exist or is unavailable.</value>
+  </data>
+  <data name="ID463" xml:space="preserve">
+    <value>Class not registered on local machine.</value>
+  </data>
+  <data name="ID481" xml:space="preserve">
+    <value>Picture is not valid.</value>
+  </data>
+  <data name="ID482" xml:space="preserve">
+    <value>Printer error.</value>
+  </data>
+  <data name="ID735" xml:space="preserve">
+    <value>Cannot save file to TEMP.</value>
+  </data>
+  <data name="ID744" xml:space="preserve">
+    <value>Search text not found.</value>
+  </data>
+  <data name="ID746" xml:space="preserve">
+    <value>Replacements too long.</value>
+  </data>
+  <data name="ID999" xml:space="preserve">
+    <value>Stop statement encountered.</value>
+  </data>
+  <data name="ID32768" xml:space="preserve">
+    <value>Feature not yet implemented.</value>
+  </data>
+  <data name="MaxErrNumber" xml:space="preserve">
+    <value>Error number must be within the range 0 to 65535.</value>
+  </data>
+</root>

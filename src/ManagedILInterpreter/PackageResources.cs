@@ -26,11 +26,11 @@ namespace ManagedILInterpreter
 
                 byte[] actual = Algorithm switch
                 {
-                    AssemblyHashAlgorithm.None or AssemblyHashAlgorithm.Sha1 => SHA1.HashData(data.Span),
-                    AssemblyHashAlgorithm.MD5 => MD5.HashData(data.Span),
-                    AssemblyHashAlgorithm.Sha256 => SHA256.HashData(data.Span),
-                    AssemblyHashAlgorithm.Sha384 => SHA384.HashData(data.Span),
-                    AssemblyHashAlgorithm.Sha512 => SHA512.HashData(data.Span),
+                    AssemblyHashAlgorithm.None or AssemblyHashAlgorithm.Sha1 => PortableHostHash.Sha1(data.Span),
+                    AssemblyHashAlgorithm.MD5 => PortableHostHash.Md5(data.Span),
+                    AssemblyHashAlgorithm.Sha256 => PortableHostHash.Sha256(data.Span),
+                    AssemblyHashAlgorithm.Sha384 => PortableHostHash.Sha384(data.Span),
+                    AssemblyHashAlgorithm.Sha512 => PortableHostHash.Sha512(data.Span),
                     _ => throw new BadImageFormatException($"Unknown manifest hash algorithm for '{Name}'.")
                 };
                 if (!actual.AsSpan().SequenceEqual(Hash))
@@ -226,7 +226,7 @@ namespace ManagedILInterpreter
 
         private (AssemblyDefinition Owner, Resource Value)? FindResource(AssemblyDefinition owner, string name)
         {
-            ArgumentException.ThrowIfNullOrEmpty(name);
+            PortableHostGuards.ThrowIfNullOrEmpty(name);
             var seen = new HashSet<AssemblyDefinition>();
             while (ScopeFor(owner.MainModule).resources.TryGetValue((owner, name), out var resource))
             {

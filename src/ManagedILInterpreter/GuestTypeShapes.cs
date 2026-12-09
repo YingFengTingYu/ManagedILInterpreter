@@ -32,7 +32,7 @@ namespace ManagedILInterpreter
                     return true;
                 case ("get_IsCOMObject", 0) when site.FullName == "System.Boolean System.Type::get_IsCOMObject()" &&
                     site.HasThis && ValidScalarSignature(site):
-                    result = OperatingSystem.IsWindows() && !type.IsValueType && type is not GenericParameter &&
+                    result = PortableHostPlatform.IsWindows() && !type.IsValueType && type is not GenericParameter &&
                         (type is not TypeSpecification || type is GenericInstanceType) &&
                         vm.Ancestors(type, frameworkMetadata: true).Any(entry => !entry.Definition.IsInterface &&
                             (entry.Definition.IsImport || CapabilityType(entry.Type, "System.__ComObject")));

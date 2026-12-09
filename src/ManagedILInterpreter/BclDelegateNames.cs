@@ -15,9 +15,9 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            ArgumentNullException.ThrowIfNull(args[0], "type");
-            ArgumentNullException.ThrowIfNull(args[1], "target");
-            ArgumentNullException.ThrowIfNull(args[2], "method");
+            PortableHostGuards.ThrowIfNull(args[0], "type");
+            PortableHostGuards.ThrowIfNull(args[1], "target");
+            PortableHostGuards.ThrowIfNull(args[2], "method");
 
             if (args[0] is not BclType delegateType)
             {

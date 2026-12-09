@@ -136,8 +136,8 @@ namespace ManagedILInterpreter
 
             int start = args.Length >= 3 ? (int)args[1]! : 0;
             int length = args.Length >= 3 ? (int)args[2]! : 0;
-            ArgumentOutOfRangeException.ThrowIfNegative(start);
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            PortableHostGuards.ThrowIfNegative(start);
+            PortableHostGuards.ThrowIfNegative(length);
             if (args.Length >= 3 && length == 0 || args.Length == 1 && args[0] is nint n && n == 0)
             {
                 result = string.Empty;
@@ -164,7 +164,7 @@ namespace ManagedILInterpreter
                 var buffer = new byte[length];
                 source.Access(buffer, false);
                 var encoding = args.Length == 4 ? (Encoding?)args[3] : null;
-                if (encoding == null && OperatingSystem.IsWindows())
+                if (encoding == null && PortableHostPlatform.IsWindows())
                 {
                     encoding = CodePagesEncodingProvider.Instance.GetEncoding(0);
                 }
@@ -180,7 +180,7 @@ namespace ManagedILInterpreter
             ChargeBlock(byteCount);
             var buffer = new byte[byteCount];
             source.Access(buffer, write: false);
-            return string.Create(length, buffer, static (text, data) =>
+            return PortableHostUtilities.CreateString(length, buffer, static (text, data) =>
             {
                 for (int i = 0; i < text.Length; i++)
                 {

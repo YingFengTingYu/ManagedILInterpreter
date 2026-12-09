@@ -55,7 +55,7 @@ namespace ManagedILInterpreter
                 case "TargetTypeToken":
                     result = new VmTypeHandle(typed?.TargetType(vm) ?? throw new NullReferenceException()); return true;
                 case "ToObject":
-                    ArgumentNullException.ThrowIfNull(typed);
+                    PortableHostGuards.ThrowIfNull(typed);
                     result = typed.TargetType(vm).IsValueType ? vm.Copy(typed.Address.Value) : typed.Address.Value;
                     return true;
                 default: return false;

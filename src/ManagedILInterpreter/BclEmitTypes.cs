@@ -64,7 +64,7 @@ namespace ManagedILInterpreter
                     return true;
                 case ("AssemblyBuilder", "DefineDynamicModule") when target is GuestAssembly { EmitType: not null } asm && args.Length == 1:
                     var moduleName = (string?)args[0];
-                    ArgumentException.ThrowIfNullOrEmpty(moduleName, "name");
+                    PortableHostGuards.ThrowIfNullOrEmpty(moduleName, "name");
                     if (asm.EmitModule != null) throw new InvalidOperationException("A dynamic assembly can define one module.");
                     if (moduleName.Contains('\0')) throw new ArgumentException("Invalid module name.");
                     var module = new GuestModule(asm.Definition.MainModule) { EmitType = site.ReturnType, EmitAssembly = asm };
@@ -76,7 +76,7 @@ namespace ManagedILInterpreter
                     return true;
                 case ("AssemblyBuilder", "GetDynamicModule") when target is GuestAssembly { EmitType: not null } builderAssembly && args.Length == 1:
                     var requested = (string?)args[0];
-                    ArgumentException.ThrowIfNullOrEmpty(requested, "name");
+                    PortableHostGuards.ThrowIfNullOrEmpty(requested, "name");
                     if (requested == builderAssembly.Definition.MainModule.Name) result = builderAssembly.EmitModule;
                     return true;
                 case ("ModuleBuilder", "SetCustomAttribute") when target is GuestModule { EmitType: not null } m && args.Length == 1:

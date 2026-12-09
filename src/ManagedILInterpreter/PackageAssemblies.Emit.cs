@@ -24,7 +24,7 @@ namespace ManagedILInterpreter
         internal AssemblyDefinition NewEmitAssembly(AssemblyName identity)
         {
             var name = identity.Name;
-            ArgumentException.ThrowIfNullOrEmpty(name);
+            PortableHostGuards.ThrowIfNullOrEmpty(name);
             if (IsReservedName(name) || name == "FSharp.Core" || FindBinding(name) != null)
                 throw new ArgumentException($"Reserved or already loaded assembly name '{name}'.");
             if (identity.GetPublicKey() is { Length: > 0 } || identity.GetPublicKeyToken() is { Length: > 0 })
@@ -43,7 +43,7 @@ namespace ManagedILInterpreter
 
         internal TypeDefinition NewEmitType(ModuleDefinition module, string fullName, TypeAttributes attributes, TypeReference? parent)
         {
-            ArgumentException.ThrowIfNullOrEmpty(fullName);
+            PortableHostGuards.ThrowIfNullOrEmpty(fullName);
             if (fullName.IndexOf('\0') >= 0 || fullName.Length > 1023) throw new ArgumentException("Invalid emitted type name.");
             var key = (module.Assembly.Name.Name, fullName);
             if (types.ContainsKey(key) || fullName == "<Module>") throw new ArgumentException($"Duplicate type '{fullName}'.");

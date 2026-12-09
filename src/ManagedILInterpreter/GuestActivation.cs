@@ -82,7 +82,7 @@ namespace ManagedILInterpreter
 
         private static object? ActivateWithArguments(ManagedVm vm, MethodReference method, object? type, ReadOnlySpan<object?> arguments)
         {
-            ArgumentNullException.ThrowIfNull(type);
+            PortableHostGuards.ThrowIfNull(type);
             if (arguments is [_, _, _, _, Array { Length: > 0 }])
             {
                 throw new PlatformNotSupportedException("Activation attributes are not supported.");

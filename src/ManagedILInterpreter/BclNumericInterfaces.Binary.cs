@@ -5,6 +5,7 @@ namespace ManagedILInterpreter
 {
     internal static partial class ManagedBcl
     {
+#if !NETSTANDARD2_0
         private static object? BinaryInterface<T>(string contract, string name, object?[] args)
             where T : struct, IBinaryNumber<T>
         {
@@ -98,6 +99,8 @@ namespace ManagedILInterpreter
             else if (fromArray) vm.ChargeBlock(bytes);
         }
 
+#endif
+
         private static GuestTuple NumericPair<T>(ManagedVm vm, TypeReference type, (T, T) pair) where T : struct =>
             new(vm, type, TupleFields(type)!, [pair.Item1, pair.Item2]);
 
@@ -115,14 +118,26 @@ namespace ManagedILInterpreter
 
             result = (NumericScalar(contract.GenericArguments[0]), target) switch
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                ("System.Int128", PortableInt128 value) =>
+                    PortableWideIntegerInstance(vm, method, value.High, value.Low, signed: true, args),
+                ("System.UInt128", PortableUInt128 value) =>
+                    PortableWideIntegerInstance(vm, method, value.High, value.Low, signed: false, args),
+#else
                 ("System.Int128", Int128 value) => BinaryIntegerInstance(vm, method, value, args),
                 ("System.UInt128", UInt128 value) => BinaryIntegerInstance(vm, method, value, args),
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                (BigIntegerName, BigInteger value) => PortableBigIntegerInstance(vm, method, value, args),
+#else
                 (BigIntegerName, BigInteger value) => BinaryIntegerInstance(vm, method, value, args),
+#endif
                 _ => null
             };
             return result != null;
         }
 
+#if !NETSTANDARD2_0
         private static object? BinaryIntegerInstance<T>(ManagedVm vm, MethodReference method, T value, object?[] args)
             where T : struct, IBinaryInteger<T>
         {
@@ -191,5 +206,6 @@ namespace ManagedILInterpreter
             }
             return written;
         }
+#endif
     }
 }

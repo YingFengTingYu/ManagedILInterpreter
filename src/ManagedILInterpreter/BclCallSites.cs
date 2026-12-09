@@ -114,7 +114,7 @@ namespace ManagedILInterpreter
 
         private static GuestCallSite CreateGuestCallSite(ManagedVm vm, GenericInstanceType type, object? binder)
         {
-            ArgumentNullException.ThrowIfNull(binder);
+            PortableHostGuards.ThrowIfNull(binder);
             var delegateType = type.GenericArguments[0];
             if (DelegateShape(vm, delegateType) is not { } signature ||
                 signature.Parameters is not [var first, ..] || !IsCallSiteType(first, CallSiteName))

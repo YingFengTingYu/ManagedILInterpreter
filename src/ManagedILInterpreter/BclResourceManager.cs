@@ -95,7 +95,7 @@ namespace ManagedILInterpreter
                     case "System.Void System.Resources.ResourceManager::.ctor(System.String,System.Reflection.Assembly)":
                     case "System.Void System.Resources.ResourceManager::.ctor(System.String,System.Reflection.Assembly,System.Type)":
                         baseName = (string?)args[0] ?? throw new ArgumentNullException("baseName");
-                        ArgumentNullException.ThrowIfNull(args[1], "assembly");
+                        PortableHostGuards.ThrowIfNull(args[1], "assembly");
                         if (args.Length == 3 && args[2] != null)
                             throw new NotSupportedException("Custom resource sets are unavailable for mod resources.");
                         assembly = (args[1] as GuestAssembly)?.Definition;
@@ -280,7 +280,7 @@ namespace ManagedILInterpreter
                 try
                 {
                     // Only the built-in string and null encodings may be materialized.
-                    return reader.Read7BitEncodedInt() switch
+                    return PortableHostTextIO.Read7BitInt(reader) switch
                     {
                         0 => null,
                         1 => ReadResourceText(reader, reader.BaseStream.Length, ResourceTextEncoding),
@@ -309,7 +309,7 @@ namespace ManagedILInterpreter
 
             private static int ReadResourceLength(BinaryReader reader, long end)
             {
-                int length = reader.Read7BitEncodedInt();
+                int length = PortableHostTextIO.Read7BitInt(reader);
                 if (length < 0 || length > end - reader.BaseStream.Position)
                     throw new BadImageFormatException("Invalid resource string length.");
                 return length;

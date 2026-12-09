@@ -301,8 +301,8 @@ namespace ManagedILInterpreter
                 ReadOnlyMemory<char> characters = parameters.Count switch
                 {
                     1 => text.AsMemory(),
-                    2 when index => text.AsMemory((Index)args[1]!),
-                    2 when range => text.AsMemory((Range)args[1]!),
+                    2 when index => PortableHostUtilities.StringAsMemory(text, (Index)args[1]!),
+                    2 when range => PortableHostUtilities.StringAsMemory(text, (Range)args[1]!),
                     2 => text.AsMemory((int)args[1]!),
                     _ => text.AsMemory((int)args[1]!, (int)args[2]!)
                 };
@@ -328,7 +328,7 @@ namespace ManagedILInterpreter
             }
 
             var actual = MemoryArrayElement(vm, type.Module, array);
-            if (!array.GetType().IsSZArray || actual == null || !(Matches(actual, element) || IntegerArrayAlias(vm, actual, element) ||
+            if (!PortableHostCollections.IsSzArray(array.GetType()) || actual == null || !(Matches(actual, element) || IntegerArrayAlias(vm, actual, element) ||
                 OpenName(type) == ReadOnlyMemoryName && !actual.IsValueType && !element.IsValueType &&
                 vm.IsGuestAssignable(new ArrayType(actual), new ArrayType(element))))
             {

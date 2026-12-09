@@ -126,7 +126,7 @@ namespace ManagedILInterpreter
             }
             if (!method.HasThis)
             {
-                ArgumentNullException.ThrowIfNull(args[0], "waitHandles");
+                PortableHostGuards.ThrowIfNull(args[0], "waitHandles");
                 if (args[0] is not Array array || array.Length == 0)
                 {
                     throw new ArgumentException("The wait handle array is empty.");
