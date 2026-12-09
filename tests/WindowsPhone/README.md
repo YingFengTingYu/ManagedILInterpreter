@@ -43,3 +43,28 @@ step is packaging the actual interpreter and the exact same guest bytes into
 an XAP, then executing `Wp7Host.Probe.Run` on a WP 7.5 emulator or device, and
 repeating on WP 7.0 if it is claimed as supported. Keep the guest payload
 as data; do not list it as an application assembly in the XAP manifest.
+
+## Isolated read-only Cecil control
+
+The upstream historical [Cecil 0.9.6 tag](https://github.com/jbevain/cecil/tree/0.9.6)
+has a Windows Phone configuration. Supply that checkout and the real SDK
+reference directories; the script does not install an SDK or fetch dependencies.
+
+```powershell
+pwsh -File tests/WindowsPhone/verify-cecil-reader.ps1 -CecilSource <cecil-0.9.6> -Wp70References <wp70-dir> -Wp75References <wp71-dir>
+```
+
+The script builds two phone-targeted Cecil and probe assemblies. A separate
+.NET Framework 4.8 launcher checks the hashes of the binaries it actually
+loaded, feeds the modern guest in as bytes, and verifies decoded addition,
+generic list operands and the typed catch region. Result on each profile:
+`ADD=4|LOOP=48|HANDLERS=1`. This does not execute guest code or run on a phone.
+
+The reference diagnostic accepts optional `-Wp70Cecil` and `-Wp75Cecil` paths
+to the corresponding DLLs produced by this control. In that experiment,
+full interpreter compilation still fails (108 distinct WP7.0 diagnostic
+strings, 106 WP7.5). Remaining gaps include the task, span/memory, JSON
+and modern collection dependencies. Cecil 0.9.6 is a reading feasibility
+probe, not a production dependency or permission to downgrade Cecil in the
+existing hosts. Keep newer parser semantics when implementing the full phone
+host, and test real phone behavior before claiming support.

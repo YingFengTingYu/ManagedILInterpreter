@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory)][string] $Wp70References,
     [Parameter(Mandatory)][string] $Wp75References,
+    [string] $Wp70Cecil,
+    [string] $Wp75Cecil,
     [string] $OutputDirectory
 )
 
@@ -26,6 +28,14 @@ foreach ($profile in @(@('wp70', $Wp70References), @('wp75', $Wp75References))) 
         })
     foreach ($required in @('mscorlib.dll', 'System.dll', 'System.Core.dll', 'System.Windows.dll', 'Microsoft.Phone.dll')) {
         if ($required -notin $refs.Name) { throw "$profilePath is missing $required; use the real WP SDK profile directory." }
+    }
+    $cecil = if ($profile[0] -eq 'wp70') { $Wp70Cecil } else { $Wp75Cecil }
+    if ($cecil) {
+        $assembly = Get-Item -LiteralPath $cecil
+        if ([System.Reflection.AssemblyName]::GetAssemblyName($assembly.FullName).Name -ne 'Mono.Cecil') {
+            throw "$cecil is not a Mono.Cecil assembly."
+        }
+        $refs += $assembly
     }
     $profiles[$profile[0]] = $refs
 }
@@ -54,7 +64,7 @@ try {
     if (!$generatedSources) { throw 'The portable source generator produced no files.' }
 
     # A diagnostic, not a supported build target. Deliberately use only phone SDK
-    # references: modern NuGet binaries would hide the phone portability blockers.
+    # references plus an explicitly supplied phone Cecil, if requested. Do not use desktop NuGet assets.
     $summaries = [ordered]@{}
     foreach ($name in $profiles.Keys) {
         $outputAssembly = Join-Path $OutputDirectory "$name.dll"
