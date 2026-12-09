@@ -68,3 +68,26 @@ and modern collection dependencies. Cecil 0.9.6 is a reading feasibility
 probe, not a production dependency or permission to downgrade Cecil in the
 existing hosts. Keep newer parser semantics when implementing the full phone
 host, and test real phone behavior before claiming support.
+
+## Legacy host byte view and frame timer
+
+The reader control also compiles two isolated host primitives using the
+`MANAGEDIL_LEGACY_HOST` flag. That flag is not defined by the existing
+`net10.0` or `netstandard2.0` targets.
+
+- `HostByteView` is an array window. It performs bounds-checked slices
+  without copying, reads little-endian integers, and exposes just the
+  selected bytes through a read-only stream. The control parses the
+  unchanged guest DLL from a nonzero offset in a padded array; it also
+  verifies shared backing storage, overlap-safe copies and bounds failures.
+- `FrameTimers` takes a host-supplied monotonic millisecond clock and a
+  bounded timer capacity. Callbacks run only inside the host's pump, never
+  on a CLR thread. Tests cover the 99/100 ms boundary, FIFO at the same
+  deadline, cancellation, per-pump callback limits, next-frame dispatch
+  of newly scheduled callbacks, and recovery after a throwing callback.
+
+These tests run the exact WP7.0 and WP7.5-targeted binaries in the desktop
+control and check their hashes. They do not prove runtime deployment or
+guest async execution on a phone. Next integration is the interpreter's
+package/image storage and the guest timer adapter. The timer primitive
+does not yet replace the main VM's `Task.Delay` or implement TPL.

@@ -88,9 +88,13 @@ try {
             '-define:TRACE;NET_3_5;NET_4_0;SILVERLIGHT;CF',
             ('-out:"' + $library + '"'),
             ('-keyfile:"' + (Join-Path $cecil 'mono.snk') + '"')) + $sources)
-        Invoke-Compile $probe ($baseOptions + $refs + @('-target:library',
+        Invoke-Compile $probe ($baseOptions + $refs + @('-target:library','-define:MANAGEDIL_LEGACY_HOST',
             ('-out:"' + $probe + '"'), ('-reference:"' + $library + '"'),
-            ('"' + (Join-Path $PSScriptRoot 'CecilProbe/CecilProbe.cs') + '"')))
+            ('"' + (Join-Path $PSScriptRoot 'CecilProbe/CecilProbe.cs') + '"'),
+            ('"' + (Join-Path $PSScriptRoot 'CecilProbe/HostViewChecks.cs') + '"'),
+            ('"' + (Join-Path $PSScriptRoot 'CecilProbe/FrameTimerChecks.cs') + '"'),
+            ('"' + (Join-Path $root 'src/ManagedILInterpreter/LegacyHost/HostByteView.cs') + '"'),
+            ('"' + (Join-Path $root 'src/ManagedILInterpreter/LegacyHost/FrameTimers.cs') + '"')))
         $cecilHash = (Get-FileHash -LiteralPath $library -Algorithm SHA256).Hash
         $probeHash = (Get-FileHash -LiteralPath $probe -Algorithm SHA256).Hash
 

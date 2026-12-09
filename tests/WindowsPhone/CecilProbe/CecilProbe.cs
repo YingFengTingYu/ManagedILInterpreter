@@ -9,7 +9,8 @@ namespace Wp7CecilProbe
     {
         public static string Inspect(byte[] image)
         {
-            using (var stream = new MemoryStream(image, false))
+            FrameTimerChecks.Verify();
+            using (var stream = HostViewChecks.CheckAndViewGuest(image).OpenRead())
             {
                 var module = ModuleDefinition.ReadModule(stream, new ReaderParameters {
                     ReadingMode = ReadingMode.Deferred,
