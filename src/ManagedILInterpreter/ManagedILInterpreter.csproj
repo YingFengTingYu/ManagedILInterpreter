@@ -4,6 +4,7 @@
         <TargetFramework Condition="'$(PortableBuildProbe)' == 'true'">netstandard2.0</TargetFramework>
         <TargetFrameworks Condition="'$(PortablePackage)' == 'true' and '$(PortableBuildProbe)' != 'true'">net10.0;netstandard2.0</TargetFrameworks>
         <Nullable>enable</Nullable>
+        <DefineConstants Condition="'$(FrameTimerProbe)' == 'true'">$(DefineConstants);MANAGEDIL_LEGACY_HOST;MANAGEDIL_FRAME_TIMER_PROBE</DefineConstants>
         <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
         <_PortableSkipCatalogFrameworkCheck Condition="'$(TargetFramework)' == 'netstandard2.0'">true</_PortableSkipCatalogFrameworkCheck>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>

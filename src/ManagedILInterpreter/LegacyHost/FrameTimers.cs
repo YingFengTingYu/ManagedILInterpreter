@@ -37,6 +37,9 @@ namespace ManagedILInterpreter.LegacyHost
         }
 
         internal bool HasPending { get { return timers.Count != 0; } }
+        internal int Count { get { return timers.Count; } }
+
+        internal void Clear() { timers.Clear(); }
 
         internal Ticket Schedule(long delayMilliseconds, Action callback)
         {

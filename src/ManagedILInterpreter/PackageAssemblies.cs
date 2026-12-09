@@ -501,9 +501,15 @@ namespace ManagedILInterpreter
             ReadImage(method.Module, pe => pe.GetMethodBody(method.RVA).GetILBytes() ?? []);
 
         private static MemoryStream OpenImageStream(ReadOnlyMemory<byte> data) =>
+#if MANAGEDIL_LEGACY_HOST
+            MemoryMarshal.TryGetArray(data, out var bytes)
+                ? new LegacyHost.HostByteView(bytes.Array!, bytes.Offset, bytes.Count).OpenRead()
+                : new LegacyHost.HostByteView(data.ToArray()).OpenRead();
+#else
             MemoryMarshal.TryGetArray(data, out var bytes)
                 ? new MemoryStream(bytes.Array!, bytes.Offset, bytes.Count, writable: false)
                 : new MemoryStream(data.ToArray(), writable: false);
+#endif
 
         private T ReadImage<T>(Mono.Cecil.ModuleDefinition module, Func<PEReader, T> read)
         {

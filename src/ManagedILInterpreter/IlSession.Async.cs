@@ -59,6 +59,11 @@ internal partial class ManagedVm
     internal Task WhenWorkAvailable()
     {
         if (continuations.Count != 0) return Task.CompletedTask;
+#if MANAGEDIL_FRAME_TIMER_PROBE
+        // Desktop test only: the async convenience API still has a host Task.
+        // A real legacy caller drives RunPendingWork from the game loop instead.
+        if (frameTimers.HasPending) return Task.Delay(1);
+#endif
         var signal = (workAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
         return hostTasks.Count == 0 ? signal : Task.WhenAny(hostTasks.Select(work => work.Pending).Append(signal));
     }

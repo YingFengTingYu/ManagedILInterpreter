@@ -21,4 +21,34 @@ public static class Entry
             sum += values[i];
         return sum;
     }
+
+
+    private static int frameState;
+    private static System.Threading.CancellationTokenSource? frameCancel;
+    public static int FrameResult() => frameState;
+    public static void StartDelay()
+    {
+        frameState = 0;
+        _ = DelayBody(System.Threading.CancellationToken.None);
+    }
+    public static void StartCancelableDelay()
+    {
+        frameState = 0;
+        frameCancel = new System.Threading.CancellationTokenSource();
+        _ = DelayBody(frameCancel.Token);
+    }
+    public static void CancelDelay() => frameCancel!.Cancel();
+
+    private static async System.Threading.Tasks.Task DelayBody(System.Threading.CancellationToken token)
+    {
+        try
+        {
+            await System.Threading.Tasks.Task.Delay(100, token);
+            frameState = 100;
+        }
+        catch (System.OperationCanceledException)
+        {
+            frameState = -1;
+        }
+    }
 }

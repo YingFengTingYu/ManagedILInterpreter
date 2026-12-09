@@ -101,12 +101,20 @@ namespace ManagedILInterpreter
             dispatchingWork = true;
             try
             {
-                for (int i = 0; i < maxCallbacks; i++)
+#if MANAGEDIL_FRAME_TIMER_PROBE
+                int firstCallback = frameTimers.Pump(maxCallbacks);
+#else
+                const int firstCallback = 0;
+#endif
+                for (int i = firstCallback; i < maxCallbacks; i++)
                 {
                     if (SettleHostTask()) continue;
                     if (continuations.First is not { } next) break;
                     ExecuteWork(next);
                 }
+#if MANAGEDIL_FRAME_TIMER_PROBE
+                if (frameTimers.HasPending) return true;
+#endif
                 return continuations.Count != 0 || hostTasks.Count != 0;
             }
             catch (Exception error)

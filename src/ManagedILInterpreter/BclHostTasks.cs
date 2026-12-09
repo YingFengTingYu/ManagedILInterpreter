@@ -10,7 +10,11 @@ namespace ManagedILInterpreter
 
         internal void CheckHostTaskLimit()
         {
-            if (hostTasks.Count >= 256)
+            int pending = hostTasks.Count;
+#if MANAGEDIL_FRAME_TIMER_PROBE
+            pending += frameTimers.Count;
+#endif
+            if (pending >= 256)
             {
                 throw new VmLimitException("Too many pending mod host operations.");
             }
@@ -54,6 +58,9 @@ namespace ManagedILInterpreter
                 work.Abandon();
             }
             hostTasks.Clear();
+#if MANAGEDIL_FRAME_TIMER_PROBE
+            frameTimers.Clear();
+#endif
         }
     }
 

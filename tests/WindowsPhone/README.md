@@ -88,6 +88,26 @@ The reader control also compiles two isolated host primitives using the
 
 These tests run the exact WP7.0 and WP7.5-targeted binaries in the desktop
 control and check their hashes. They do not prove runtime deployment or
-guest async execution on a phone. Next integration is the interpreter's
-package/image storage and the guest timer adapter. The timer primitive
-does not yet replace the main VM's `Task.Delay` or implement TPL.
+guest async execution on a phone. Neither primitive implements TPL. The
+complete phone build still needs package storage and BCL integration.
+
+### Actual VM frame-delay control (desktop only)
+
+Repeat the Desktop control above with `-p:FrameTimerProbe=true` on
+`dotnet pack`, then `-p:FrameTimerProbeTest=true` on the Desktop
+`dotnet build`. Use a new local package version. The private frame timer
+replaces the VM's usual host delay only in the experimental package, and
+the package image stream uses `HostByteView` there. The current image
+adapter still takes `ReadOnlyMemory<byte>`; only the legacy view itself
+compiles without it.
+
+The control invokes a real async method in the .NET 10 guest and drives
+`IlSession.RunPendingWork()` with an injected monotonic clock. The
+method stays suspended at 99 ms and does not resume at 100 ms until
+the host pumps. A second pending delay cancels, runs the guest catch,
+and never fires later. Expected extra output:
+`FRAME DELAY AND CANCELLATION PASSED`.
+
+Do not publish the experimental package. Default builds retain their
+existing host timers and APIs. The experiment still uses the rest of the
+desktop-compatible interpreter, not a full WP7 execution engine.

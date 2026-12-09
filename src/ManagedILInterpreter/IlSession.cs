@@ -45,7 +45,10 @@ public sealed partial class IlSession : IDisposable
 
     private static ManagedVm CreateVm(IlSessionOptions options, IlPackage package, IlLimits? limits) =>
         new(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
-            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
+            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation,
+#if MANAGEDIL_FRAME_TIMER_PROBE
+            FrameClockMilliseconds = options.FrameClockMilliseconds,
+#endif
         });
 
     /// <summary>Interpreter budget ticks in the most recent execution, including a failed call.</summary>

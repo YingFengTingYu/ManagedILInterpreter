@@ -1,9 +1,33 @@
 using Mono.Cecil;
+#if MANAGEDIL_FRAME_TIMER_PROBE
+using GuestTimer = ManagedILInterpreter.LegacyHost.FrameTimers.Ticket;
+#else
+using GuestTimer = ManagedILInterpreter.HostTaskWork;
+#endif
 
 namespace ManagedILInterpreter;
 
 internal partial class ManagedVm
 {
+#if MANAGEDIL_FRAME_TIMER_PROBE
+    private static readonly System.Diagnostics.Stopwatch FrameClock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly LegacyHost.FrameTimers frameTimers = new(profile.FrameClockMilliseconds ?? (() => FrameClock.ElapsedMilliseconds), 256);
+
+    internal GuestTimer StartGuestTimer(long milliseconds, Action elapsed)
+    {
+        CheckHostTaskLimit();
+        return frameTimers.Schedule(milliseconds, () =>
+        {
+            Tick();
+            WithoutHostCalls(elapsed);
+        });
+    }
+
+    internal void StopGuestTimer(GuestTimer? timer)
+    {
+        if (timer != null) frameTimers.Cancel(timer);
+    }
+#else
     // The host timer only wakes the session. The guest callback runs during RunPendingWork.
     internal HostTaskWork StartGuestTimer(long milliseconds, Action elapsed)
     {
@@ -23,6 +47,7 @@ internal partial class ManagedVm
     {
         if (timer != null && hostTasks.Remove(timer)) timer.Abandon();
     }
+#endif
 }
 
 internal static partial class ManagedBcl
@@ -73,7 +98,7 @@ internal static partial class ManagedBcl
             return task;
         }
 
-        HostTaskWork? timer = null;
+        GuestTimer? timer = null;
         GuestCancellationRegistration registration = default;
         if (token is GuestCancellationToken guest)
         {
