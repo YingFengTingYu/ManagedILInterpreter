@@ -111,3 +111,30 @@ and never fires later. Expected extra output:
 Do not publish the experimental package. Default builds retain their
 existing host timers and APIs. The experiment still uses the rest of the
 desktop-compatible interpreter, not a full WP7 execution engine.
+
+## Phone-format smoke packages (no phone execution asserted)
+
+Build on Windows with PowerShell 7, .NET 4.8 reference assemblies for the
+desktop control and the original WP SDK profiles:
+
+```powershell
+pwsh -File tests/WindowsPhone/build-phone-smoke.ps1 -CecilSource <cecil-0.9.6> -Wp70References <wp70-dir> -Wp75References <wp71-dir>
+```
+
+The XAPs contain the mobile reader and local smoke UI. The net10.0 sample is
+embedded as `guest.bin` inside the app's resources, never an application
+assembly; the .NET 10 DLL is decoded, not executed. Expected phone display
+is `WP7 READER PROBE PASSED` with `ADD=4|LOOP=48|HANDLERS=1`. This would
+test the phone CLR loading, byte-view semantics and frame timer controls,
+not the complete interpreter or guest async. The smoke app has no networking
+capability and packages no Microsoft SDK DLLs or emulator files.
+
+On Windows build 26300, the Microsoft-signed XDE and its original Mango
+image did not boot the guest OS. Initially XDE could not find its side-by-side
+DirectX dependency; after restoring the original x86 DLLs to a temp
+directory and using a writable emulator config, the window reported
+`Internal error`. Software/GPU-disabled mode reported the same.
+The legacy VMM service was absent (SC 1060); this establishes an environment
+gap, not necessarily the sole cause. No system drivers or settings changed.
+The packages passed structure checks but could not be installed or launched
+in a real WP7 environment in this run.
