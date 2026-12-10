@@ -8,6 +8,10 @@ From the host project directory, install the [NuGet package](https://www.nuget.o
 dotnet add package ManagedILInterpreter --version 0.1.0
 ```
 
+## Framework execution in this checkout
+
+Public sessions use the embedded Microsoft .NET 11.0.0 implementation pack. The source migration is in progress. Check the dual-target test results and outstanding regressions before using this checkout with an existing application. [Original BCL verification and upgrade procedure](tests/OriginalBcl/README.md)
+
 ## Call a guest method
 
 Build this class in a library named `Guest.dll`:
@@ -53,7 +57,9 @@ handles. A failed load, probe or acceptance check leaves the active state in ser
 replacement takes precedence over a stale candidate. The session reuses its options, limits and libraries
 unless replacement libraries are supplied.
 
-## Single-threaded tasks
+## Single-threaded task compatibility target
+
+The behavior below describes the scheduling regression suite for the published interpreter. The original-BCL test report records current results for queued work, timers and cancellation.
 
 A session runs one guest call or callback at a time. Guest `Task.Run` delegates and
 `ThreadPool.QueueUserWorkItem` callbacks run on the same logical
@@ -104,7 +110,7 @@ The [shop example](examples/Shop/README.md) runs the same catalog, orders and re
 | F# | .NET SDK, F# compiler | Matching `FSharp.Core.dll` | Represent the transaction outcomes as a discriminated union and match each case. |
 | VB.NET | .NET SDK, VB compiler | None for this example | Integrate a VB rules module using `Select Case` and strict typing. |
 | GSharp | .NET 11 SDK on Windows x64, Gsharp.NET.Sdk 0.6.46 | `Gsharp.Runtime.Values.dll` | Use a GSharp slice for price tiers and build a real `.gsproj`. |
-| IronPython | .NET SDK, IronPython 3.4.2, DLR 1.3.5 | Python package tree, IronPython and DLR DLLs, Mono.Unix and the supported expressions DLL | Let players replace rules by editing individual Python modules. |
+| IronPython | .NET SDK, IronPython 3.4.2, DLR 1.3.5 | Python package tree, IronPython and DLR DLLs, Mono.Unix and their private dependencies | Let players replace rules by editing individual Python modules. |
 
 ## Build the package
 

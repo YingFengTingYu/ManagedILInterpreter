@@ -11,6 +11,14 @@ namespace ManagedILInterpreter
             generic.GenericArguments.Count == 1 && PackageAssemblies.IsFramework(PackageAssemblies.Scope(generic))
                 ? generic.GenericArguments[0] : null;
 
+        internal object? ReconstructNullable(object? boxed, TypeReference type, TypeReference element)
+        {
+            if (boxed == null) return Default(type, GenericContext.Empty);
+            var ctor = new MethodReference(".ctor", type.Module.TypeSystem.Void, type) { HasThis = true };
+            ctor.Parameters.Add(new ParameterDefinition(element));
+            return NewObject(ctor, GenericContext.Empty, [boxed]);
+        }
+
         private object? CallNullable(MethodReference method, TypeReference element,
             object? target, object?[] args)
         {

@@ -32,6 +32,8 @@ namespace ManagedILInterpreter
 
             internal object StartRuntimeAsync()
             {
+                if (Vm.Bindings != null)
+                    throw Vm.FrameworkFailure(Method, IlExecutionKind.Unimplemented, "runtime async frame integration");
                 Vm.CheckInlineAwaitStack();
                 var declared = Vm.ResolveType(Method.ReturnType, generics);
                 if (!ManagedBcl.IsRuntimeAsyncReturn(declared, out var resultType))

@@ -126,6 +126,26 @@ namespace ManagedILInterpreter
                 throw new FileNotFoundException("No such virtual assembly file.", file);
             }
 
+            internal string CurrentPath => current;
+            internal string ResolvePath(string path) => FullPath(path, current);
+            internal bool IsVirtualDirectory(string path) => directories.Contains(path);
+
+            internal bool TryReadFile(string path, out ReadOnlyMemory<byte> contents)
+            {
+                if (resources.TryGetValue(path, out contents)) return true;
+                if (!temporary.TryGetValue(path, out var data)) return false;
+                contents = data;
+                return true;
+            }
+
+            internal IEnumerable<string> DirectoryChildren(string path)
+            {
+                string prefix = path + "/";
+                return directories.Concat(resources.Keys).Concat(temporary.Keys)
+                    .Where(entry => entry.StartsWith(prefix, StringComparison.Ordinal) && entry.IndexOf('/', prefix.Length) < 0)
+                    .Order(StringComparer.Ordinal);
+            }
+
             internal object? Invoke(ManagedVm vm, MethodReference method, object? target, object?[] args)
             {
                 bool openStream = method.DeclaringType.Name == "FileStream" && method.Name == ".ctor";

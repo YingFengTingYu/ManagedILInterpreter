@@ -23,7 +23,7 @@ namespace ManagedILInterpreter
                 CheckMaterializedLayout(specification.ElementType, depth + 1);
                 return;
             }
-            if (assemblies.Find(type) is not { } definition)
+            if (type.IsPrimitive || assemblies.Find(type) is not { } definition)
             {
                 return;
             }
@@ -113,7 +113,7 @@ namespace ManagedILInterpreter
         {
             if (type is PointerType or FunctionPointerType)
             {
-                return new(IntPtr.Size, IntPtr.Size, []);
+                return new(GuestPointerSize, GuestPointerSize, []);
             }
 
             if (type is ByReferenceType)
@@ -123,10 +123,10 @@ namespace ManagedILInterpreter
 
             if (!type.IsValueType)
             {
-                return new(IntPtr.Size, IntPtr.Size, [new(0, IntPtr.Size)]);
+                return new(GuestPointerSize, GuestPointerSize, [new(0, GuestPointerSize)]);
             }
 
-            if (assemblies.Find(type) is { } definition)
+            if (!type.IsPrimitive && assemblies.Find(type) is { } definition)
             {
                 return definition.IsEnum ? StorageSlots(EnumStorage(definition)) : ValueSlots(type, definition);
             }
@@ -243,7 +243,7 @@ namespace ManagedILInterpreter
                         {
                             Tick();
                             int first = checked(start + reference.Start), last = checked(start + reference.End);
-                            if ((first % IntPtr.Size) != 0)
+                            if ((first % GuestPointerSize) != 0)
                             {
                                 throw new TypeLoadException($"Unaligned object reference in '{field.FullName}'.");
                             }
@@ -267,7 +267,7 @@ namespace ManagedILInterpreter
             }
             if (references.Count > 0)
             {
-                alignment = Math.Max(alignment, IntPtr.Size);
+                alignment = Math.Max(alignment, GuestPointerSize);
             }
             if (automatic)
             {

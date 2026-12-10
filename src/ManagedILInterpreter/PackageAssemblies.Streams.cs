@@ -19,12 +19,15 @@ namespace ManagedILInterpreter
 
         internal Func<System.Reflection.AssemblyName, AssemblyDefinition?>? StreamResolver { get; set; }
 
-        internal PackageAssemblies(System.Reflection.AssemblyName? hostContract) => this.hostContract = hostContract;
+        private readonly FrameworkPack? framework;
+        internal PackageAssemblies(System.Reflection.AssemblyName? hostContract, FrameworkPack? framework = null)
+            => (this.hostContract, this.framework) = (hostContract, framework);
 
         internal PackageAssemblies(PackageAssemblies fallback)
         {
             this.fallback = fallback;
             hostContract = fallback.hostContract;
+            framework = fallback.framework;
             scopeId = Interlocked.Increment(ref nextScope);
         }
 
@@ -92,7 +95,7 @@ namespace ManagedILInterpreter
             // Stage all metadata first. A malformed image must not reserve a name or install
             // part of a type table in a session which catches the load exception and retries.
             added = false;
-            using var staging = new PackageAssemblies(hostContract);
+            using var staging = new PackageAssemblies(hostContract, framework);
             const string path = "stream.dll";
             AssemblyDefinition assembly;
             try

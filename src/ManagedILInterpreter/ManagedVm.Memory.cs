@@ -11,11 +11,15 @@ namespace ManagedILInterpreter
     // An offset into VM-owned storage. No operation obtains a CLR or process address.
     internal sealed record VmPointer(object Owner, long Offset, int Length, Action<int, byte[], bool> Transfer)
     {
+        // Guest-only identifier for metadata handles used by hashing IL.
+        internal nint? SymbolicId { get; init; }
+        internal int Alignment { get; init; } = 1;
         private int LowerBound { get; init; }
         internal bool ReadOnly { get; init; }
+        internal byte[]? ReadOnlyBytes { private get; init; }
 
         public VmPointer Add(long bytes) => this with { Offset = checked(Offset + bytes) };
-        private object Region => Owner is IVmPointerAlias alias ? alias.Owner : Owner;
+        internal object Region => Owner is IVmPointerAlias alias ? alias.Owner : Owner;
         public bool SameRegion(VmPointer other) => ReferenceEquals(Region, other.Region) ||
             Region is VmReference a && other.Region is VmReference b && a.SameLocation(b);
 
@@ -55,20 +59,56 @@ namespace ManagedILInterpreter
 
             Transfer((int)Offset, bytes, write);
         }
+
+        internal bool TryReadByte(out byte value)
+        {
+            value = 0;
+            if (ReadOnlyBytes is not { } storage) return false;
+            CheckBounds(1);
+            value = storage[(int)Offset];
+            return true;
+        }
     }
 
     internal sealed class VmMemoryBlock(int size, string expired)
     {
         private byte[]? storage = new byte[size];
-        public VmPointer Pointer => new(this, 0, size, Access);
-        public void Release() => storage = null;
+        private Dictionary<int, (int Width, object Value)>? nativeSlots;
+        internal ulong? VirtualBase { get; set; }
+        internal int Alignment { get; set; } = 16;
+        internal int Size => size;
+        public VmPointer Pointer => new(this, 0, size, Access) { Alignment = Alignment };
+        public void Release()
+        {
+            storage = null;
+            nativeSlots = null;
+        }
         internal void CheckAlive() => _ = storage ?? throw new VmFaultException(expired);
+
+        internal bool TryReadNativeSlot<T>(int offset, int width, out T? pointer) where T : class
+        {
+            CheckAlive();
+            pointer = null;
+            if (nativeSlots?.TryGetValue(offset, out var slot) != true || slot.Width != width || slot.Value is not T value)
+                return false;
+            pointer = value;
+            return true;
+        }
+
+        internal void RememberNativeSlot(int offset, int width, object pointer) =>
+            (nativeSlots ??= [])[offset] = (width, pointer);
 
         private void Access(int offset, byte[] bytes, bool write)
         {
             var data = storage ?? throw new VmFaultException(expired);
             if (write)
             {
+                if (nativeSlots != null && bytes.Length != 0)
+                {
+                    int end = offset + bytes.Length;
+                    foreach (int key in nativeSlots.Where(p => p.Key < end && p.Key + p.Value.Width > offset).Select(p => p.Key).ToArray())
+                        nativeSlots.Remove(key);
+                }
                 bytes.CopyTo(data, offset);
             }
             else
@@ -122,7 +162,7 @@ namespace ManagedILInterpreter
 
             if (type.MetadataType is MetadataType.Boolean or MetadataType.Char or MetadataType.SByte or MetadataType.Byte or
                             MetadataType.Int16 or MetadataType.UInt16 or MetadataType.Int32 or MetadataType.UInt32 or MetadataType.Int64 or
-                            MetadataType.UInt64 or MetadataType.Single or MetadataType.Double || FrameworkStorageLayout(type).Size != 0)
+                            MetadataType.UInt64 or MetadataType.Single or MetadataType.Double or MetadataType.IntPtr or MetadataType.UIntPtr || FrameworkStorageLayout(type).Size != 0)
             {
                 return true;
             }
@@ -160,6 +200,13 @@ namespace ManagedILInterpreter
             stackBytes += (int)count;
         }
 
+        internal void ReleaseStackBlock(VmMemoryBlock block)
+        {
+            ReleaseMarshalOwner(block);
+            block.Release();
+            stackBytes -= block.Size;
+        }
+
         internal void ChargeBlock(int length)
         {
             if (length < 0 || length > MaxBlockBytes)
@@ -182,7 +229,7 @@ namespace ManagedILInterpreter
                 }
 
                 storage.AsSpan(offset, bytes.Length).CopyTo(bytes);
-            });
+            }) { ReadOnly = true, ReadOnlyBytes = storage };
 
         private (int Size, List<MemoryField> Fields) MemoryLayout(TypeReference type)
         {
@@ -216,6 +263,8 @@ namespace ManagedILInterpreter
                 return tuple.Fields[index].Offset;
             }
 
+            if (FindGuestType(owner) is { IsExplicitLayout: true } definition)
+                return definition.Fields.Single(f => !f.IsStatic && f.Name == name).Offset;
             return MemoryLayout(owner).Fields.First(field => field.Field.Name == name).Offset;
         }
 
@@ -255,6 +304,10 @@ namespace ManagedILInterpreter
             {
                 return pointer;
             }
+            if (Bindings != null && value is nint nativeAddress && MarshalPointer(unchecked((ulong)(nuint)nativeAddress)) is { } guestHeap)
+            {
+                return guestHeap;
+            }
 
             if (value is not VmReference { ElementType: { } type } slot)
             {
@@ -275,10 +328,16 @@ namespace ManagedILInterpreter
                 return inline.Pointer(element, slot.IsReadOnly);
             }
 
-            if (slot is not GuestArgumentList.Address && slot.Owner is Array array && slot.Location is int index)
+            if (slot is not GuestArgumentList.Address && slot.Owner is Array array && slot.Location is int index &&
+                ArrayElementType(array) is { } arrayElement)
             {
-                return ArrayPointer(array, ArrayElementType(array) ?? type, index, slot.IsReadOnly);
+                return ArrayPointer(array, arrayElement, index, slot.IsReadOnly);
             }
+            if (InlineShape(type) is { Element: ByReferenceType } inlineByRefs)
+            {
+                return new VmInlineBuffer(this, slot, inlineByRefs).Pointer(0, slot.IsReadOnly);
+            }
+
             int size = MemorySize(type);
             return new VmPointer(slot, 0, size, (offset, bytes, write) =>
             {
@@ -360,7 +419,10 @@ namespace ManagedILInterpreter
             return first.SameRegion(second) && first.Offset == second.Offset;
         }
 
-        internal nint ByteOffset(VmReference origin, VmReference target)
+        private sealed record VirtualRegion(ulong Base);
+        private readonly ConditionalWeakTable<object, VirtualRegion> relativeAddressRegions = new();
+
+        internal nint ByteOffset(VmReference origin, VmReference target, bool allowDisjointRegions = false)
         {
             var first = AsPointer(origin);
             var second = AsPointer(target);
@@ -368,7 +430,10 @@ namespace ManagedILInterpreter
             second.CheckAddress();
             if (!first.SameRegion(second))
             {
-                throw new VmFaultException("Cannot measure an offset between unrelated guest addresses.");
+                if (!allowDisjointRegions) throw new VmFaultException("Cannot measure an offset between unrelated guest addresses.");
+                ulong Address(VmPointer pointer) => relativeAddressRegions.GetValue(pointer.Region,
+                    _ => new VirtualRegion(ReserveVirtualAddress(pointer.Length))).Base + checked((ulong)pointer.Offset);
+                return unchecked((nint)(Address(second) - Address(first)));
             }
 
             return checked((nint)(second.Offset - first.Offset));
@@ -394,7 +459,13 @@ namespace ManagedILInterpreter
 
         internal VmReference MemoryAddress(VmPointer pointer, TypeReference type, bool readOnly = false)
         {
+            if (Bindings?.TypedAddress(pointer, type, readOnly) is { } typed)
+            {
+                return typed;
+            }
+
             int size = MemorySize(type);
+            bool nativeSlot = Bindings != null && type.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr;
             if (readOnly && !pointer.ReadOnly)
             {
                 pointer = pointer with { ReadOnly = true };
@@ -413,6 +484,9 @@ namespace ManagedILInterpreter
 
             return new(() =>
             {
+                if (nativeSlot && pointer.Owner is VmMemoryBlock block && pointer.CanAccess(size) &&
+                    block.TryReadNativeSlot<VmPointer>((int)pointer.Offset, size, out var stored))
+                    return stored;
                 if (size > 256) ChargeBlock(size);
                 var bytes = new byte[size];
                 pointer.Access(bytes, false);
@@ -420,18 +494,33 @@ namespace ManagedILInterpreter
             }, value =>
             {
                 if (size > 256) ChargeBlock(size);
-                pointer.Access(Encode(value, type), true);
-            }, type, pointer.Owner, location, () => pointer, readOnly: pointer.ReadOnly, readNullablePayload: readNullablePayload);
+                if (nativeSlot && value is VmPointer stored)
+                {
+                    var bytes = new byte[GuestPointerSize];
+                    ulong address = stored.SymbolicId is { } id && stored.Offset == 0
+                        ? unchecked((ulong)(nuint)id) : MarshalAddress(stored);
+                    StoreMarshalAddress(bytes, address);
+                    pointer.Access(bytes, true);
+                    if (pointer.Owner is VmMemoryBlock block)
+                        block.RememberNativeSlot((int)pointer.Offset, size, stored);
+                }
+                else
+                {
+                    pointer.Access(Encode(value, type), true);
+                }
+            }, type, pointer.Owner, location, () => pointer, readOnly: pointer.ReadOnly, readNullablePayload: readNullablePayload) { ByteView = pointer };
         }
 
         private static bool IsFrameworkStorage(TypeReference type, string name) =>
+            type.Module?.AssemblyResolver is not PackageAssemblies { UsesFrameworkPack: true } &&
             type.MetadataType == MetadataType.ValueType && type.FullName == name && ManagedBcl.ScalarPlatformType(type);
 
         private static bool IsDecimalStorage(TypeReference type) => IsFrameworkStorage(type, "System.Decimal");
 
         private static (int Size, int Alignment) FrameworkStorageLayout(TypeReference type)
         {
-            if (type.MetadataType != MetadataType.ValueType || !ManagedBcl.ScalarPlatformType(type))
+            if (type.Module?.AssemblyResolver is PackageAssemblies { UsesFrameworkPack: true } ||
+                type.MetadataType != MetadataType.ValueType || !ManagedBcl.ScalarPlatformType(type))
             {
                 return default;
             }
@@ -593,6 +682,8 @@ namespace ManagedILInterpreter
                 float f => BitConverter.SingleToInt32Bits(f),
                 GuestArgumentHandle handle when ManagedBcl.IsArgumentHandle(type) => (long)handle.Cookie,
                 double d => BitConverter.DoubleToInt64Bits(d),
+                VmPointer { SymbolicId: { } symbol, Offset: 0 } when Bindings != null &&
+                    type.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr => (long)symbol,
                 VmFunction or VmReference or VmPointer => throw new VmFaultException("Cannot serialize a managed address."),
                 _ => Integral(value)
             };
@@ -633,7 +724,7 @@ namespace ManagedILInterpreter
             {
                 return BinaryPrimitives.ReadUInt128LittleEndian(bytes);
             }
-            if (IsDecimalStorage(type))
+            if (Bindings == null && IsDecimalStorage(type))
             {
                 // Byte writes may temporarily set reserved flag bits. Preserve those bits in the view.
                 var raw = new DecimalBits(BinaryPrimitives.ReadInt32LittleEndian(bytes),
@@ -684,7 +775,7 @@ namespace ManagedILInterpreter
 
                 return value;
             }
-            if (FindGuestType(type) is { IsEnum: false, IsValueType: true })
+            if (!type.IsPrimitive && FindGuestType(type) is { IsEnum: false, IsValueType: true })
             {
                 return new GuestObject(type, true) { Bytes = bytes.ToArray() };
             }

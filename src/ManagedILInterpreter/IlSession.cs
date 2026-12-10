@@ -45,6 +45,7 @@ public sealed partial class IlSession : IDisposable
 
     private static ManagedVm CreateVm(IlSessionOptions options, IlPackage package, IlLimits? limits) =>
         new(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
+            Framework = FrameworkPack.Default, Trace = options.Trace, FillRandomBytes = options.FillRandomBytes, ProcessorCountProvider = options.ProcessorCountProvider,
             PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
         });
 
@@ -136,17 +137,40 @@ public sealed partial class IlSession : IDisposable
                 }
                 values[i] = copy;
             }
+            else if (values[i] is decimal money && vm.Bindings != null)
+            {
+                var decimalType = vm.Assemblies.CoreType("System.Decimal");
+                var ctor = decimalType.Methods.Single(m => m.IsConstructor && !m.IsStatic && m.Parameters.Count == 5);
+                var bits = decimal.GetBits(money);
+                values[i] = vm.NewObject(ctor, GenericContext.Empty,
+                    [bits[0], bits[1], bits[2], bits[3] < 0, (byte)(bits[3] >> 16)]);
+            }
             else if (values[i] is Enum number)
                 values[i] = Convert.ChangeType(number, Enum.GetUnderlyingType(signature[i]), System.Globalization.CultureInfo.InvariantCulture);
         }
-        if (construct) return vm.NewObject(method, GenericContext.Empty, values);
-        var result = vm.Call(method, GenericContext.Empty, receiver, values);
-        return awaitTask ? result : ExportResult(vm, resultType, result);
+        try
+        {
+            if (construct) return vm.NewObject(method, GenericContext.Empty, values);
+            var result = vm.Call(method, GenericContext.Empty, receiver, values);
+            return awaitTask ? result : ExportResult(vm, resultType, result);
+        }
+        finally
+        {
+            // A separate host invocation can settle a guest TaskCompletionSource
+            // without enqueuing a continuation in the interpreter's work queue.
+            vm.SignalWork();
+        }
     }
 
     private static object? ExportResult(ManagedVm vm, Type resultType, object? result)
     {
+        if (resultType == typeof(void)) return null;
         if (result is byte[] output) return output.Clone();
+        if (resultType == typeof(decimal) && vm.Bindings != null)
+        {
+            var getBits = vm.Assemblies.CoreType("System.Decimal").Methods.Single(m => m.Name == "GetBits" && m.Parameters.Count == 1);
+            return new decimal((int[])vm.Call(getBits, GenericContext.Empty, null, [result])!);
+        }
         if (result is decimal) return result;
         if (resultType.IsEnum) return Enum.ToObject(resultType, result is GuestEnum e ? e.Value : result!);
         return vm.Boundary(result);
@@ -160,7 +184,9 @@ public sealed partial class IlSession : IDisposable
         if (!declared.IsEnum) return PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
         var definition = EnumDefinition(vm, type);
         return definition != null &&
-            string.Equals(definition.Module.Assembly.Name.FullName, declared.Assembly.FullName, StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(definition.Module.Assembly.Name.FullName, declared.Assembly.FullName, StringComparison.OrdinalIgnoreCase) ||
+             vm.Assemblies.IsFrameworkImage(definition.Module) &&
+             vm.Profile.Framework?.Find(definition.Module.Assembly.Name.Name)?.Accepts(AssemblyNameReference.Parse(declared.Assembly.FullName!)) == true) &&
             definition.Fields.FirstOrDefault(f => !f.IsStatic)?.FieldType.FullName == Enum.GetUnderlyingType(declared).FullName;
     }
 

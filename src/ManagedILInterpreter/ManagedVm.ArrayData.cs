@@ -67,8 +67,13 @@ namespace ManagedILInterpreter
             {
                 return Address(view, checked(source.Index + count), 0);
             }
+            return AdvanceBytes(source, view, (long)count * vm.SizeOf(view));
+        }
+
+        internal VmReference AdvanceBytes(ArrayDataReference source, TypeReference view, long bytes)
+        {
             int stride = vm.SizeOf(element);
-            long offset = (long)source.Index * stride + source.Displacement + (long)count * vm.SizeOf(view);
+            long offset = checked((long)source.Index * stride + source.Displacement + bytes);
             if ((ulong)offset > (ulong)((long)storage.Length * stride))
                 throw new VmFaultException("Reference is outside the guest array.");
             return Address(view, (int)(offset / stride), (int)(offset % stride));

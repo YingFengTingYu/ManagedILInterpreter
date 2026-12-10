@@ -13,9 +13,34 @@ namespace ManagedILInterpreter
             public Exception? Failure;
         }
 
-        private readonly PackageAssemblies assemblies = new(hostContract);
+        private static readonly IlLimits FrameworkBootstrapLimits = new(1_000_000, TimeSpan.FromSeconds(30));
+        private readonly PackageAssemblies assemblies = new(hostContract, profile.Framework);
         internal PackageAssemblies Assemblies => assemblies;
         internal AssemblyDefinition? EntryAssembly { get; private set; }
+        private CoreClrBindings? runtimeBindings;
+        internal int GuestPointerSize => Bindings?.PointerSize ?? IntPtr.Size;
+        internal CoreClrBindings? Bindings => runtimeBindings ??= profile.Framework?.Bind(this);
+        internal void Trace(IlExecutionKind kind, MethodDefinition method, string? detail = null) =>
+            profile.Trace?.Invoke(new(kind, method.Module.Assembly.Name.FullName, method.FullName, detail));
+        internal VmFaultException FrameworkFailure(MethodDefinition method, IlExecutionKind kind, string detail)
+        {
+            Trace(kind, method, detail);
+            return new VmFaultException($"{kind}: {method.Module.Assembly.Name.FullName}: {method.FullName}: {detail}") { Traced = true };
+        }
+
+        internal bool TryReadRuntimeField(FieldReference field, TypeReference owner, object target, out object? result)
+        {
+            result = null;
+            return Bindings != null && FindGuestType(owner) is { } type && assemblies.IsFrameworkImage(type.Module) &&
+                Bindings.TryReadField(Field(field, owner).Field, target, out result);
+        }
+
+        internal VmReference? RuntimeFieldAddress(FieldReference field, TypeReference owner, object? target)
+        {
+            if (Bindings == null || FindGuestType(owner) is not { } type || !assemblies.IsFrameworkImage(type.Module)) return null;
+            return Bindings.FieldAddress(Field(field, owner).Field, target);
+        }
+
         internal RuntimeProfile Profile => profile;
         private readonly Dictionary<string, TypeState> statics = new(StringComparer.Ordinal);
         private readonly ConditionalWeakTable<PackageAssemblies, Dictionary<string, TypeState>> scopedStatics = new();
@@ -25,6 +50,7 @@ namespace ManagedILInterpreter
         private int depth;
         private long instructions;
         internal long InstructionCount => instructions;
+        internal long TotalInstructions { get; private set; }
         private long started;
         internal string Name => name;
         protected bool DrainingFinalizers => drainingFinalizers;
@@ -53,6 +79,13 @@ namespace ManagedILInterpreter
             }
 
             var assembly = assemblies.Open(package, libraries, report);
+            if (report == null && Bindings is { } bindings)
+            {
+                // Bootstrap only the signed framework. Entry and library code first runs under the caller's limits.
+                var guestLimits = limits;
+                try { limits = FrameworkBootstrapLimits; bindings.InitializeSession(); }
+                finally { limits = guestLimits; }
+            }
             // A class library selected by the host has no CLI process entry point.
             EntryAssembly = assembly.EntryPoint != null ? assembly : null;
             return assembly;
@@ -64,6 +97,7 @@ namespace ManagedILInterpreter
 
         public void Tick()
         {
+            TotalInstructions++;
             if (++instructions > limits.MaximumInstructions)
             {
                 throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumInstructions} instructions.");
@@ -137,7 +171,7 @@ namespace ManagedILInterpreter
             bool virtualCall, TypeReference? constrained, MethodDefinition? reflectedDefinition)
         {
             Tick();
-            if (ManagedBcl.IsMalformedInvocationListFactory(method))
+            if (profile.Framework == null && ManagedBcl.IsMalformedInvocationListFactory(method))
             {
                 throw new VmFaultException($"Unsupported mod call '{method.FullName}'.");
             }
@@ -157,7 +191,7 @@ namespace ManagedILInterpreter
             var bindings = Bind(method, generics, owner);
             int fixedCount = vararg ? FixedArgumentCount(method) : method.Parameters.Count;
             var values = Arguments(method, bindings, args, fixedCount);
-            if (PackageAssemblies.IsFramework(PackageAssemblies.Scope(owner)))
+            if (profile.Framework == null && PackageAssemblies.IsFramework(PackageAssemblies.Scope(owner)))
             {
                 if (ManagedBcl.IsSpanCast(method))
                 {
@@ -190,24 +224,27 @@ namespace ManagedILInterpreter
                     return Unbox(values[0], boxedType, GenericContext.Empty).Typed(boxedType);
                 }
             }
-            if (method.Name == ".ctor" && target is VmReference nativeSlot &&
+            if (profile.Framework == null && method.Name == ".ctor" && target is VmReference nativeSlot &&
                 owner.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr &&
                 ManagedBcl.TryNativeInteger(method, null, values, out var initializedInteger))
             {
                 nativeSlot.Value = initializedInteger;
                 return null;
             }
-            if (NullableElement(owner) is { } underlying)
+            if (profile.Framework == null && NullableElement(owner) is { } underlying)
             {
                 return CallNullable(method, underlying, target, values);
             }
-            if (constrained is not null && NullableElement(ResolveType(constrained, generics)) is { } constrainedElement &&
+            if (profile.Framework == null && constrained is not null && NullableElement(ResolveType(constrained, generics)) is { } constrainedElement &&
                 owner.MetadataType == MetadataType.Object && method.Name is "ToString" or "GetHashCode" or "Equals")
             {
                 return CallNullable(method, constrainedElement, target, values);
             }
             var receiver = target is VmReference reference ? reference.Value : target;
-            if (constrained != null && receiver is int number && method.Name == "ToString" && values.Length == 0 &&
+            var instanceConstraint = profile.Framework != null && method.HasThis && constrained != null
+                ? ResolveType(constrained, generics) : null;
+            bool constrainedReference = instanceConstraint is { IsValueType: false };
+            if (profile.Framework == null && constrained != null && receiver is int number && method.Name == "ToString" && values.Length == 0 &&
                 method.ReturnType.MetadataType == MetadataType.String && ManagedBcl.BoundEnumText(ResolveType(constrained, generics), number) is { } enumName)
             {
                 return enumName;
@@ -228,15 +265,37 @@ namespace ManagedILInterpreter
             {
                 var runtime = ResolveType(constrained, generics);
                 exact = StaticInterfaceTarget(method, owner, runtime);
-                if (ManagedBcl.IsFrameworkMetadata(exact.Value.Method.DeclaringType) && FindGuestType(runtime) == null &&
+                if (profile.Framework == null && ManagedBcl.IsFrameworkMetadata(exact.Value.Method.DeclaringType) && FindGuestType(runtime) == null &&
                     ManagedBcl.TryFrameworkStaticInterface(this, runtime, CloseForBinding(method, owner, bindings), values, out var scalarResult))
                 {
                     return scalarResult;
                 }
             }
+            else if (virtualCall && Bindings != null && receiver is Array vector && ArrayElementType(vector) is { } element &&
+                owner is GenericInstanceType contract && exact is { Method.DeclaringType.IsInterface: true } slot &&
+                assemblies.IsFrameworkImage(slot.Method.Module) && HasGenericArrayInterfaceMap(new ArrayType(element), contract))
+            {
+                var adapter = Bindings.ArrayInterfaceTarget(slot.Method, contract);
+                Trace(IlExecutionKind.RuntimeBinding, slot.Method, "vector interface dispatch");
+                return Call(adapter, GenericContext.Empty, vector, values);
+            }
+            else if (virtualCall && Bindings != null && receiver is Array && exact is { Method.IsVirtual: true })
+            {
+                exact = ResolveVirtualMethod(method, owner, assemblies.CoreType("System.Array"), exact);
+            }
             else if (virtualCall && receiver is GuestObject instance)
             {
                 exact = ResolveVirtualMethod(method, owner, instance.Type, exact);
+            }
+
+            else if (virtualCall && profile.Framework != null && exact is { Method.IsVirtual: true } && receiver != null)
+            {
+                // A constrained call through a reference slot still dispatches on its contents.
+                // For a value slot the constraint also describes scalars whose storage is shared.
+                var runtime = instanceConstraint is { IsValueType: true } valueType
+                    ? valueType : ManagedBcl.RuntimeTypeOf(this, owner.Module, receiver);
+                if (runtime != null)
+                    exact = ResolveVirtualMethod(method, owner, ResolveType(runtime, GenericContext.Empty), exact);
             }
 
             // The framework catalog identifies slots but supplies no executable bodies.
@@ -258,11 +317,11 @@ namespace ManagedILInterpreter
             {
                 InitializeModule(delegateStub.Method.Module);
             }
-            if (exact is { } factory && IsObjectArrayDelegateFactory(factory.Method))
+            if (profile.Framework == null && exact is { } factory && IsObjectArrayDelegateFactory(factory.Method))
             {
                 return ManagedBcl.CreateObjectArrayDelegate(this, factory.Method, values);
             }
-            if (!vararg && (exact == null && PackageAssemblies.IsFramework(scope) || PackageAssemblies.IsFSharp(scope)
+            if (profile.Framework == null && !vararg && (exact == null && PackageAssemblies.IsFramework(scope) || PackageAssemblies.IsFSharp(scope)
                 || exact is { } implementation && IsDelegateStub(implementation.Method))
                 && ManagedBcl.TryInvoke(this, CloseForBinding(method, owner, bindings), bindings,
                     method.Name == ".ctor" || receiver is ManagedBcl.GuestTuple && method.Name is "GetHashCode" or "ToString" ||
@@ -274,30 +333,51 @@ namespace ManagedILInterpreter
                 return result;
             }
 
-            if (frameworkTarget is { } platformMethod &&
+            if (profile.Framework == null && frameworkTarget is { } platformMethod &&
                 TryInvokeFrameworkInterfaceTarget(platformMethod.Method, platformMethod.Type, bindings.Methods, receiver, values, out result))
             {
                 return result;
             }
 
-            if (frameworkTarget is { } platformDefault && ManagedBcl.FrameworkForwardedCall(platformDefault.Method,
+            if (profile.Framework == null && frameworkTarget is { } platformDefault && ManagedBcl.FrameworkForwardedCall(platformDefault.Method,
                 GenericContext.For(platformDefault.Type) with { Methods = bindings.Methods }) is { } forwarded)
             {
                 return Call(forwarded.Site, GenericContext.Empty, null, values, false, constrained: forwarded.Constraint);
             }
-            if (frameworkTarget is { } utf8Default &&
+            if (profile.Framework == null && frameworkTarget is { } utf8Default &&
                 (ManagedBcl.TryFrameworkUtf8ParseDefault(this, utf8Default.Method, utf8Default.Type, values, out result) ||
                  ManagedBcl.TryFrameworkUtf8FormatDefault(this, utf8Default.Method, receiver, constrained != null, values, out result)))
             {
                 return result;
             }
 
+            if (profile.Framework != null && exact is { } stub && IsDelegateStub(stub.Method) &&
+                ManagedBcl.TryDelegate(this, CloseForBinding(method, owner, bindings), bindings, receiver, values, false, out result))
+            {
+                Trace(IlExecutionKind.RuntimeBinding, stub.Method, "CLI delegate");
+                return result;
+            }
             if (exact is not { } selected)
             {
+                if (profile.Framework != null)
+                {
+                    profile.Trace?.Invoke(new(IlExecutionKind.Unimplemented, scope.FullName, method.FullName, "missing method or virtual implementation"));
+                    throw new VmFaultException($"Missing member or virtual implementation '{method.FullName}' in '{scope.FullName}'.");
+                }
                 throw new VmFaultException($"Unsupported mod call '{method.FullName}'.");
             }
 
             var def = selected.Method;
+            bool frameworkMethod = assemblies.IsFrameworkImage(def.Module);
+            if (frameworkMethod && Bindings is { } frameworkBindings && frameworkBindings.TryCall(def, bindings, receiver, values, out result))
+            {
+                Trace(IlExecutionKind.RuntimeBinding, def);
+                return result;
+            }
+            if (frameworkMethod && HasIntrinsicStub(def))
+                throw FrameworkFailure(def, IlExecutionKind.Unimplemented, "unbound CLR intrinsic");
+            if (profile.Framework != null && (def.IsInternalCall || def.IsPInvokeImpl || !def.HasBody))
+                throw FrameworkFailure(def, IlExecutionKind.Unimplemented, "unbound runtime method");
             bool runtimeAsync = IsRuntimeAsync(def);
             if (runtimeAsync)
             {
@@ -321,7 +401,8 @@ namespace ManagedILInterpreter
                 throw new NullReferenceException();
             }
 
-            if (def.IsStatic && def.Name != ".cctor" || def.IsConstructor && !def.IsStatic)
+            if ((profile.Framework == null || !def.DeclaringType.IsBeforeFieldInit) &&
+                (def.IsStatic && def.Name != ".cctor" || def.IsConstructor && !def.IsStatic))
             {
                 Initialize(selected.Type);
             }
@@ -340,15 +421,18 @@ namespace ManagedILInterpreter
                 throw new VmFaultException($"Unsupported native, abstract or runtime method '{def.FullName}'.");
             }
 
-            if (def.DeclaringType.IsValueType && !def.IsStatic && target is not VmReference)
+            if (def.DeclaringType.IsValueType && !def.IsStatic)
             {
-                target = new VmReference(() => receiver, v => receiver = v);
+                if (constrainedReference)
+                    target = Unbox(receiver, selected.Type, GenericContext.Empty).Typed(selected.Type);
+                else if (target is not VmReference)
+                    target = new VmReference(() => receiver, v => receiver = v);
             }
             else if (!def.DeclaringType.IsValueType)
             {
                 // A constrained value-type call with no struct implementation invokes the
                 // interface default on a box. An interface call on an existing box reuses it.
-                target = constrained != null && def.DeclaringType.IsInterface && receiver is GuestObject { IsStruct: true }
+                target = constrained != null && !constrainedReference && def.DeclaringType.IsInterface && receiver is GuestObject { IsStruct: true }
                     ? Copy(receiver) : receiver;
             }
 
@@ -357,11 +441,38 @@ namespace ManagedILInterpreter
                 ValidateMethodBody(def);
             }
             var optional = vararg ? VariableArguments(method, generics, args, fixedCount) : null;
-            if (def.Name is "GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers" &&
+            if (profile.Framework == null && def.Name is ("GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers") &&
                 TryOperatorLookup(def, receiver, values, out var lookup)) return lookup;
-            var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
-            return outcome is TailTransfer ? outcome : ConvertValue(outcome, def.ReturnType, frame);
+            var memo = frameworkMethod ? Bindings!.MemoizeIl(def, receiver, values) : default;
+            if (memo.Hit)
+            {
+                Trace(IlExecutionKind.FrameworkCacheHit, def);
+                return memo.Value;
+            }
+            Trace(frameworkMethod ? IlExecutionKind.FrameworkIL : IlExecutionKind.GuestIL, def);
+            try
+            {
+                var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
+                if (outcome is TailTransfer) return outcome;
+                var converted = ConvertValue(outcome, def.ReturnType, frame);
+                memo.Remember?.Invoke(converted);
+                return converted;
+            }
+            catch (VmFaultException error) when (Bindings != null && !error.Traced)
+            {
+                Trace(IlExecutionKind.Unimplemented, def, error.Message);
+                error.Traced = true;
+                throw;
+            }
         }
+
+        private static bool HasIntrinsicStub(MethodDefinition method) =>
+            method.HasBody && method.CustomAttributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IntrinsicAttribute") &&
+            (method.Body.Instructions is [.., { OpCode.Code: Mono.Cecil.Cil.Code.Newobj, Operand: MethodReference { DeclaringType.FullName: "System.PlatformNotSupportedException" or "System.InvalidOperationException" } }, { OpCode.Code: Mono.Cecil.Cil.Code.Throw }] &&
+                !method.Body.Instructions.Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Ret) ||
+             !method.Body.Instructions.Any(i => i.OpCode.FlowControl is Mono.Cecil.Cil.FlowControl.Branch or Mono.Cecil.Cil.FlowControl.Cond_Branch) &&
+             method.Body.Instructions.Any(i => i.OpCode.Code == Mono.Cecil.Cil.Code.Call &&
+                i.Operand is MethodReference target && target.GetElementMethod() == method));
 
         private static bool IsDelegateStub(MethodDefinition method) =>
             method.DeclaringType.BaseType?.FullName == "System.MulticastDelegate" && method.IsRuntime;
@@ -388,7 +499,9 @@ namespace ManagedILInterpreter
             }
             var scope = PackageAssemblies.Scope(owner);
             var bindings = Bind(ctor, generics, owner);
-            if (NullableElement(owner) is not null && ctor.Parameters.Count == 1)
+            if (Bindings != null && definition != null && assemblies.IsFrameworkImage(definition.Module) &&
+                Bindings.TryConstruct(definition, ctor, args, out var constructed)) return constructed;
+            if (profile.Framework == null && NullableElement(owner) is not null && ctor.Parameters.Count == 1)
             {
                 return Arguments(ctor, bindings, args)[0];
             }
@@ -396,7 +509,14 @@ namespace ManagedILInterpreter
             {
                 InitializeModule(definition.Module);
             }
-            if (!vararg && (definition == null && PackageAssemblies.IsFramework(scope) || PackageAssemblies.IsFSharp(scope) ||
+            if (profile.Framework != null && definition?.BaseType?.FullName == "System.MulticastDelegate" &&
+                FindMethod(ctor, owner) is { } stub && IsDelegateStub(stub.Method) &&
+                ManagedBcl.TryDelegate(this, CloseForBinding(ctor, owner, bindings), bindings, null, Arguments(ctor, bindings, args), true, out var callback))
+            {
+                Trace(IlExecutionKind.RuntimeBinding, stub.Method, "CLI delegate");
+                return callback;
+            }
+            if (profile.Framework == null && !vararg && (definition == null && PackageAssemblies.IsFramework(scope) || PackageAssemblies.IsFSharp(scope) ||
                 definition?.BaseType?.FullName == "System.MulticastDelegate") &&
                 ManagedBcl.TryInvoke(this, CloseForBinding(ctor, owner, bindings), bindings, null, Arguments(ctor, bindings, args), true, out var value))
             {
@@ -444,12 +564,18 @@ namespace ManagedILInterpreter
             return result;
         }
 
-        private GenericContext Bind(MethodReference method, GenericContext caller, TypeReference owner) =>
-            GenericContext.For(owner) with
+        private GenericContext Bind(MethodReference method, GenericContext caller, TypeReference owner)
+        {
+            var context = GenericContext.For(owner);
+            if (method is not GenericInstanceMethod closed) return context;
+
+            var arguments = new TypeReference[closed.GenericArguments.Count];
+            for (int i = 0; i < arguments.Length; i++)
             {
-                Methods = method is GenericInstanceMethod closed ?
-                closed.GenericArguments.Select(t => ResolveType(t, caller)).ToArray() : Array.Empty<TypeReference>()
-            };
+                arguments[i] = ResolveType(closed.GenericArguments[i], caller);
+            }
+            return context with { Methods = arguments };
+        }
 
         internal MethodReference CloseForBinding(MethodReference method, GenericContext caller)
         {
@@ -510,7 +636,7 @@ namespace ManagedILInterpreter
         internal TypeReference FieldType(FieldReference field, GenericContext caller) =>
             ResolveType(field.FieldType, GenericContext.For(ResolveType(field.DeclaringType, caller)));
 
-        private (MethodDefinition Method, TypeReference Type)? FindMethod(MethodReference site, TypeReference owner,
+        internal (MethodDefinition Method, TypeReference Type)? FindMethod(MethodReference site, TypeReference owner,
             bool frameworkMetadata = false)
         {
             int fixedCount = FixedArgumentCount(site);
@@ -566,6 +692,8 @@ namespace ManagedILInterpreter
 
             return true;
         }
+
+        internal void RunClassConstructor(TypeReference owner) => Initialize(owner);
 
         private TypeState Initialize(TypeReference owner)
         {
@@ -625,17 +753,25 @@ namespace ManagedILInterpreter
             return state;
         }
 
+        internal FieldDefinition ResolveField(FieldReference field, GenericContext context) =>
+            Field(field, ResolveType(field.DeclaringType, context)).Field;
+
         private (FieldDefinition Field, TypeReference Owner) Field(FieldReference field, TypeReference owner)
         {
+            if (field is FieldDefinition exact && FindGuestType(owner) == exact.DeclaringType)
+            {
+                return (exact, owner);
+            }
+
             foreach (var (type, d) in Ancestors(owner))
             {
                 if (field is FieldDefinition definitionField && definitionField.DeclaringType == d)
                 {
                     return (definitionField, type);
                 }
-                bool global = ManagedBcl.IsModuleGlobalType(d);
-                if (d.Fields.FirstOrDefault(f => f.Name == field.Name && (!global ||
-                    TypeKey(ResolveType(f.FieldType, GenericContext.Empty)) == TypeKey(ResolveType(field.FieldType, GenericContext.Empty)))) is { } definition)
+                bool requireSignature = profile.Framework != null || ManagedBcl.IsModuleGlobalType(d);
+                if (d.Fields.FirstOrDefault(f => f.Name == field.Name && (!requireSignature ||
+                    TypeKey(ResolveType(f.FieldType, GenericContext.For(type))) == TypeKey(ResolveType(field.FieldType, GenericContext.For(owner))))) is { } definition)
                 {
                     return (definition, type);
                 }
@@ -649,6 +785,7 @@ namespace ManagedILInterpreter
             var owner = ResolveType(field.DeclaringType, generics);
             if (FindGuestType(owner) == null)
             {
+                if (Bindings != null) throw new VmFaultException($"Unresolved declaring type for '{field.FullName}'.");
                 object? item = null;
                 if (ManagedBcl.TupleField(this, owner, field, target, false, ref item) ||
                     ManagedBcl.TryCallSiteField(this, owner, field, target, false, ref item) ||
@@ -670,6 +807,8 @@ namespace ManagedILInterpreter
                 throw new VmFaultException($"Unsupported framework field '{field.FullName}'.");
             }
             var (member, type) = Field(field, owner);
+            if (Bindings != null && assemblies.IsFrameworkImage(member.Module) &&
+                Bindings.TryReadField(member, target, out var runtimeField)) return runtimeField;
             if (member.HasConstant)
             {
                 return member.DeclaringType.IsEnum
@@ -714,17 +853,19 @@ namespace ManagedILInterpreter
             }
 
             var declared = ResolveType(field.DeclaringType, generics);
-            if (ManagedBcl.TupleField(this, declared, field, target, true, ref value) ||
+            if (profile.Framework == null && (ManagedBcl.TupleField(this, declared, field, target, true, ref value) ||
                 ManagedBcl.TryCallSiteField(this, declared, field, target, true, ref value) ||
                 ManagedBcl.TryStrongBoxField(this, declared, field, target, true, ref value) ||
                 ManagedBcl.TryGuestParameterField(this, field, target, true, ref value) ||
                 ManagedBcl.InterfaceMappingField(declared, field, target, true, ref value) ||
-                ManagedBcl.LayoutAttributeField(field, target, true, ref value))
+                ManagedBcl.LayoutAttributeField(field, target, true, ref value)))
             {
                 return;
             }
 
             var (member, owner) = Field(field, declared);
+            if (Bindings != null && assemblies.IsFrameworkImage(member.Module) && Bindings.TryWriteField(member, target, value))
+                return;
             if (member.IsLiteral)
             {
                 throw new VmFaultException($"Cannot write constant '{member.FullName}'.");

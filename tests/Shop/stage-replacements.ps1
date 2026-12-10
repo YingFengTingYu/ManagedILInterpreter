@@ -1,13 +1,14 @@
 #Requires -Version 7.4
-param([Parameter(Mandatory)][string]$Packages)
+param([Parameter(Mandatory)][string]$Packages, [ValidateSet('net10.0','net11.0')][string]$GuestFramework = 'net10.0')
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+$buildOptions = @("-p:GuestTargetFramework=$GuestFramework")
 for ($i = 1; $i -le 3; $i++) {
     $revision = @('FIRST', 'SECOND', 'THIRD')[$i - 1]
     $project = Join-Path $PSScriptRoot 'Reload/Reload.csproj'
     $folder = New-Item -ItemType Directory -Force (Join-Path $Packages "reload$i")
-    dotnet build $project -c Release "-p:Revision=$revision"
-    Copy-Item (Join-Path $PSScriptRoot 'Reload/bin/Release/net10.0/Reload.dll') $folder
+    dotnet build $project -c Release "-p:Revision=$revision" @buildOptions
+    Copy-Item (Join-Path $PSScriptRoot "Reload/bin/Release/$GuestFramework/Reload.dll") $folder
     Get-ChildItem (Join-Path $Packages 'IronPython/*.dll') |
         Where-Object BaseName -NotIn 'PythonShop', 'ShopContracts' | Copy-Item -Destination $folder
 

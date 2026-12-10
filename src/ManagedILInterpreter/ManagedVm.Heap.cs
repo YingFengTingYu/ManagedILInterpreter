@@ -6,6 +6,8 @@ namespace ManagedILInterpreter
     {
         private readonly Dictionary<VmMemoryBlock, (int Length, bool CoTask)> allocations = [];
         private int heapBytes;
+        internal int RawHeapBytes => heapBytes;
+        internal const int RawHeapLimit = 16 * MaxBlockBytes;
 
         internal static bool IsHeapApi(MethodReference method)
         {
@@ -43,12 +45,7 @@ namespace ManagedILInterpreter
                     return null;
                 }
 
-                var block = HeapBlock(args[0], coTask);
-                ReleaseMarshalOwner(block);
-                ForgetMarshalAddress(block);
-                heapBytes -= allocations[block].Length;
-                allocations.Remove(block);
-                block.Release();
+                FreeHeap(args[0], coTask);
                 return null;
             }
             if (method.Name.StartsWith("ReAlloc", StringComparison.Ordinal))
@@ -101,7 +98,7 @@ namespace ManagedILInterpreter
             var destination = AsPointer(args[0]).Add(offset);
             if (method.Name is "WriteIntPtr" or "ReadIntPtr")
             {
-                var data = new byte[IntPtr.Size];
+                var data = new byte[GuestPointerSize];
                 if (write)
                 {
                     ulong bits = args[^1] is VmPointer value ? MarshalAddress(value) : unchecked((ulong)(nuint)(nint)Integral(args[^1]!));
@@ -134,10 +131,20 @@ namespace ManagedILInterpreter
             return block;
         }
 
-        private VmPointer AllocateHeap(long size, bool coTask, int replacing = 0)
+        internal void FreeHeap(object? pointer, bool coTask)
+        {
+            var block = HeapBlock(pointer, coTask);
+            ReleaseMarshalOwner(block);
+            ForgetMarshalAddress(block);
+            heapBytes -= allocations[block].Length;
+            allocations.Remove(block);
+            block.Release();
+        }
+
+        internal VmPointer AllocateHeap(long size, bool coTask, int replacing = 0)
         {
             if (size < 0 || size > MaxBlockBytes || allocations.Count >= 16_384 ||
-                heapBytes - replacing + size > 16 * MaxBlockBytes)
+                heapBytes - replacing + size > RawHeapLimit)
             {
                 throw new VmLimitException("Guest heap allocation exceeds the byte budget.");
             }

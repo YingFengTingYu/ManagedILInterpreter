@@ -37,13 +37,13 @@ namespace ManagedILInterpreter
 
         // An explicit-layout union may legally give two reference fields the same GC slot.
         // Store that reference as a managed object, including while its containing value is boxed.
-        internal static FieldDefinition StorageField(FieldDefinition field)
+        internal FieldDefinition StorageField(FieldDefinition field)
         {
             if (field.IsStatic || !field.DeclaringType.IsExplicitLayout || !IsObjectSlot(field.FieldType))
             {
                 return field;
             }
-            if (field.Offset < 0 || field.Offset % IntPtr.Size != 0)
+            if (field.Offset < 0 || field.Offset % GuestPointerSize != 0)
             {
                 throw new TypeLoadException($"Field '{field}' is not aligned for a managed reference.");
             }
@@ -119,12 +119,12 @@ namespace ManagedILInterpreter
 
             if (type is ByReferenceType or FunctionPointerType or PointerType || !marshaled && !type.IsValueType)
             {
-                return (IntPtr.Size, IntPtr.Size);
+                return (GuestPointerSize, GuestPointerSize);
             }
 
             if (marshaled && depth > 0 && type.MetadataType == MetadataType.String)
             {
-                return (IntPtr.Size, IntPtr.Size);
+                return (GuestPointerSize, GuestPointerSize);
             }
 
             if (marshaled && IsDecimalStorage(type))
@@ -162,8 +162,8 @@ namespace ManagedILInterpreter
                 MetadataType.Char or MetadataType.Int16 or MetadataType.UInt16 => 2,
                 MetadataType.Int32 or MetadataType.UInt32 or MetadataType.Single => 4,
                 MetadataType.Int64 or MetadataType.UInt64 or MetadataType.Double => 8,
-                MetadataType.IntPtr or MetadataType.UIntPtr => IntPtr.Size,
-                MetadataType.ValueType when ManagedBcl.IsArgumentHandle(type) => IntPtr.Size,
+                MetadataType.IntPtr or MetadataType.UIntPtr => GuestPointerSize,
+                MetadataType.ValueType when ManagedBcl.IsArgumentHandle(type) => GuestPointerSize,
                 _ => 0
             };
             if (scalar != 0)
@@ -291,7 +291,7 @@ namespace ManagedILInterpreter
             {
                 // The native descriptor for a reference without formatted layout is a pointer.
                 // Only reference forms already supported by the VM have a transfer codec.
-                slot = (IntPtr.Size, IntPtr.Size);
+                slot = (GuestPointerSize, GuestPointerSize);
             }
             else
             {
@@ -368,7 +368,7 @@ namespace ManagedILInterpreter
             return PlaceAutoFields(fields, containsReferences: true);
         }
 
-        private static (int Size, int Alignment) NativeScalarLayout(NativeType type)
+        private (int Size, int Alignment) NativeScalarLayout(NativeType type)
         {
             int size = type switch
             {
@@ -377,7 +377,7 @@ namespace ManagedILInterpreter
                 NativeType.U4 or NativeType.I4 or NativeType.R4 or NativeType.Boolean or NativeType.Error => 4,
                 NativeType.U8 or NativeType.I8 or NativeType.R8 or NativeType.Currency => 8,
                 NativeType.Int or NativeType.UInt or NativeType.LPStr or NativeType.LPWStr or NativeType.LPTStr or
-                    NativeType.BStr or NativeType.Func or (NativeType)System.Runtime.InteropServices.UnmanagedType.LPUTF8Str => IntPtr.Size,
+                    NativeType.BStr or NativeType.Func or (NativeType)System.Runtime.InteropServices.UnmanagedType.LPUTF8Str => GuestPointerSize,
                 _ => throw new VmFaultException($"Unsupported field marshal descriptor '{type}'.")
             };
             return (size, size);

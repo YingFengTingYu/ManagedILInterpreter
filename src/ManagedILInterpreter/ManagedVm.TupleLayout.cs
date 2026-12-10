@@ -16,7 +16,7 @@ namespace ManagedILInterpreter
 
         // Some 32-bit players align auto-layout values containing Int64 to eight
         // bytes (Wasm32); others round to pointer size (Windows x86).
-        private static readonly bool AlignWideAutoFields = IntPtr.Size == 4 && Unsafe.SizeOf<(byte, long, byte)>() == 16;
+        private bool AlignWideAutoFields => GuestPointerSize == 4 && Unsafe.SizeOf<(byte, long, byte)>() == 16;
 
         private readonly AssemblyTypeCache<(string Type, bool Transferable), TupleStorageLayout> tupleLayouts = new();
 
@@ -115,7 +115,7 @@ namespace ManagedILInterpreter
             return new(element, offset, 0, Align(checked(offset + member.Size), member.Alignment), member.Alignment);
         }
 
-        private static (int Size, int Alignment) PlaceAutoFields(IReadOnlyList<AutoLayoutField> fields, bool containsReferences,
+        private (int Size, int Alignment) PlaceAutoFields(IReadOnlyList<AutoLayoutField> fields, bool containsReferences,
             Action<int, int>? place = null)
         {
             int end = 0, alignment = 1;
@@ -130,12 +130,12 @@ namespace ManagedILInterpreter
             {
                 var field = fields[index];
                 int memberAlignment = field.IsScalar && architecture == Architecture.X86 && !OperatingSystem.IsWindows()
-                    ? Math.Min(field.Alignment, IntPtr.Size)
+                    ? Math.Min(field.Alignment, GuestPointerSize)
                     : field.Alignment;
                 end = Align(end, memberAlignment);
                 place?.Invoke(index, end);
                 end = checked(end + field.Size);
-                alignment = Math.Max(alignment, field.IsScalar ? IntPtr.Size : memberAlignment);
+                alignment = Math.Max(alignment, field.IsScalar ? GuestPointerSize : memberAlignment);
                 requiresAlign8 |= AlignWideAutoFields && memberAlignment >= 8;
             }
 
@@ -145,7 +145,7 @@ namespace ManagedILInterpreter
             {
                 alignment = 8;
             }
-            else if (end <= IntPtr.Size)
+            else if (end <= GuestPointerSize)
             {
                 alignment = 1;
                 while (alignment < end)
@@ -155,7 +155,7 @@ namespace ManagedILInterpreter
             }
             else if (containsReferences)
             {
-                alignment = IntPtr.Size;
+                alignment = GuestPointerSize;
             }
 
             return (Math.Max(1, Align(end, alignment)), alignment);

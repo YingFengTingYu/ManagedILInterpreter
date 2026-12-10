@@ -4,6 +4,9 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
+        private readonly Dictionary<(MethodDefinition Slot, TypeDefinition Owner, TypeDefinition Receiver),
+            (MethodDefinition Method, TypeReference Type)?> frameworkClassDispatch = new();
+
         internal (MethodDefinition Method, TypeReference Type, TypeReference[]? Arguments) DescribePointer(
             VmFunction pointer, object? target, MethodDefinition? definition)
         {
@@ -69,7 +72,7 @@ namespace ManagedILInterpreter
             }
 
             var name = owner.GetElementType().Name;
-            bool frameworkInterface = name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]) &&
+            bool frameworkInterface = declaration == null && name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]) &&
                 PackageAssemblies.IsFramework(PackageAssemblies.Scope(owner));
             if (declaration == null && frameworkInterface && owner.FullName is "System.IUtf8SpanFormattable" or "System.ISpanFormattable")
             {
@@ -78,6 +81,19 @@ namespace ManagedILInterpreter
             if (declaration?.Method.DeclaringType.IsInterface == true || frameworkInterface)
             {
                 return InterfaceDispatch(site, owner, runtime, declaration);
+            }
+
+            if (declaration is { Type: TypeDefinition slotOwner } slot && runtime is TypeDefinition receiver &&
+                assemblies.IsFrameworkImage(slotOwner.Module) && assemblies.IsFrameworkImage(receiver.Module))
+            {
+                if (ReferenceEquals(slotOwner, receiver)) return declaration;
+                var key = (slot.Method, slotOwner, receiver);
+                if (!frameworkClassDispatch.TryGetValue(key, out var implementation))
+                {
+                    implementation = ClassOverride(site, owner, runtime, declaration);
+                    if (frameworkClassDispatch.Count < 4096) frameworkClassDispatch.Add(key, implementation);
+                }
+                return implementation;
             }
 
             return ClassOverride(site, owner, runtime, declaration);
@@ -120,9 +136,20 @@ namespace ManagedILInterpreter
                         continue;
                     }
 
-                    bool explicitOverride = method.Overrides.Any(o =>
-                        overrides.TryGetValue(TypeKey(ResolveType(o.DeclaringType, context)), out var declared) &&
-                        o.Name == declared.Name && MatchesSignature(o, GenericContext.Empty, declared, GenericContext.Empty));
+                    bool explicitOverride = false;
+                    if (method.HasOverrides)
+                    {
+                        foreach (var implementation in method.Overrides)
+                        {
+                            if (overrides.TryGetValue(TypeKey(ResolveType(implementation.DeclaringType, context)), out var declared) &&
+                                implementation.Name == declared.Name &&
+                                MatchesSignature(implementation, GenericContext.Empty, declared, GenericContext.Empty))
+                            {
+                                explicitOverride = true;
+                                break;
+                            }
+                        }
+                    }
                     if (!explicitOverride && (hidden || method.Name != inherited.Name ||
                         !MatchesSignature(inherited, inheritedContext, method, candidateContext)))
                     {
@@ -145,7 +172,7 @@ namespace ManagedILInterpreter
             return slot;
         }
 
-        private (MethodDefinition Method, TypeReference Type) StaticInterfaceTarget(MethodReference site, TypeReference owner, TypeReference runtime)
+        internal (MethodDefinition Method, TypeReference Type) StaticInterfaceTarget(MethodReference site, TypeReference owner, TypeReference runtime)
         {
             var key = (site, TypeKey(owner), TypeKey(runtime));
             var targets = staticInterfaceTargets.ForScope(PackageAssemblies.CacheScope(runtime) ??
@@ -310,7 +337,7 @@ namespace ManagedILInterpreter
                 throw new System.Runtime.AmbiguousImplementationException($"Ambiguous interface implementation of '{site.FullName}'.");
             }
 
-            throw new EntryPointNotFoundException($"Missing interface implementation of '{site.FullName}'.");
+            throw new EntryPointNotFoundException($"Missing interface implementation of '{site.FullName}' on '{runtime.FullName}'.");
         }
 
         // Calls constructed by a static BCL binding may already have a closed parameter

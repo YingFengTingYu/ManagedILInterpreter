@@ -3,6 +3,7 @@ param(
     [ValidateSet('managed','win-x64','win-x86')][string[]]$Platforms = @('managed'),
     [switch]$Members,
     [switch]$MembersOnly,
+    [switch]$StageOnly,
     [string]$Work = (Join-Path $PSScriptRoot '../../artifacts/shop-check'),
     [string]$CoreSource = (Join-Path $PSScriptRoot '../../src/ManagedILInterpreter')
 )
@@ -92,6 +93,8 @@ if ($Members -or $MembersOnly) {
     $expectedNames = & dotnet $oracle @snapshot
 }
 
+if ($StageOnly) { return }
+
 foreach ($platform in $Platforms) {
     if ($platform -eq 'managed') { $command = 'dotnet'; $arguments = @($managed) }
     else {
@@ -101,7 +104,7 @@ foreach ($platform in $Platforms) {
     }
     if ($MembersOnly) {
         & $command @arguments $python PythonShop.dll members
-        & $command @arguments @snapshot $expectedNames
+        & $command @arguments $snapshot[0] MemberNames.dll memberSnapshot $catalog $expectedNames
         continue
     }
     # The CLR has already checked every variant. Within the interpreter also keep a neighbor live during reload.
@@ -119,6 +122,6 @@ foreach ($platform in $Platforms) {
     & $command @arguments (Join-Path $packages 'reload1') Reload.dll isolation $catalog (Join-Path $packages 'reload2') (Join-Path $packages 'reload3') @reload
     if ($Members) {
         & $command @arguments $python PythonShop.dll members
-        & $command @arguments @snapshot $expectedNames
+        & $command @arguments $snapshot[0] MemberNames.dll memberSnapshot $catalog $expectedNames
     }
 }

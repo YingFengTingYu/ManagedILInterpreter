@@ -132,8 +132,7 @@ namespace ManagedILInterpreter
             {
                 if (stack != null)
                 {
-                    vm.ReleaseMarshalOwner(stack);
-                    stack.Release();
+                    vm.ReleaseStackBlock(stack);
                 }
                 if (returnRental && pool != null) ReturnArray(vm, pool, rented, clearArray: false);
             }

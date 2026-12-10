@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../ManagedILInterpreter.Smoke/Host/Program.cs" Link="Program.cs" />
+    <PackageReference Include="ManagedILInterpreter" Version="[$(CorePackageVersion)]" Condition="'$(CorePackageVersion)' != ''" />
+    <ProjectReference Condition="'$(CorePackageVersion)' == ''" Include="../../../src/ManagedILInterpreter/ManagedILInterpreter.csproj" />
+    <Reference Include="Arithmetic" HintPath="../Frozen10/Arithmetic.dll" Private="true" />
+  </ItemGroup>
+</Project>

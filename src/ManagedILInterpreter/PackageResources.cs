@@ -277,6 +277,20 @@ namespace ManagedILInterpreter
             return OpenImageStream(data);
         }
 
+        internal AssemblyDefinition? SatelliteAssembly(AssemblyDefinition owner, string culture, Version version)
+        {
+            var scope = ScopeFor(owner.MainModule);
+            if (!scope.resourcePackages.TryGetValue(owner, out var package)) return null;
+            var ownerPath = scope.images[owner.MainModule].Path;
+            var name = owner.Name.Name + ".resources";
+            string path = ownerPath[..(ownerPath.LastIndexOf('/') + 1)] + culture + "/" + name + ".dll";
+            return scope.resourceSatellites.TryGetValue((package, path), out var satellite) &&
+                satellite.Name.Name.Equals(name, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(satellite.Name.Culture, culture, StringComparison.OrdinalIgnoreCase) &&
+                satellite.Name.Version == version && satellite.Name.PublicKey.AsSpan().SequenceEqual(owner.Name.PublicKey)
+                ? satellite : null;
+        }
+
         internal MemoryStream? OpenResourceSet(AssemblyDefinition owner, string name, string culture, Version satelliteVersion,
             out bool satelliteFound)
         {
@@ -285,11 +299,7 @@ namespace ManagedILInterpreter
             if (culture.Length != 0)
             {
                 // Look only beside the owning manifest, in its own package.
-                if (!scope.resourcePackages.TryGetValue(owner, out var package)) return null;
-                var ownerPath = scope.images[owner.MainModule].Path;
-                string path = ownerPath[..(ownerPath.LastIndexOf('/') + 1)] + culture + "/" + owner.Name.Name + ".resources.dll";
-                if (!scope.resourceSatellites.TryGetValue((package, path), out var satellite) || satellite.Name.Version != satelliteVersion ||
-                    !satellite.Name.PublicKey.AsSpan().SequenceEqual(owner.Name.PublicKey)) return null;
+                if (SatelliteAssembly(owner, culture, satelliteVersion) is not { } satellite) return null;
                 satelliteFound = true;
                 owner = satellite;
             }

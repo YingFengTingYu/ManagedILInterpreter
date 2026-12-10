@@ -18,6 +18,23 @@ namespace ManagedILInterpreter
         private readonly Dictionary<VmMemoryBlock, ulong> marshalBases = [];
         private ulong nextMarshalAddress = 0x10000;
 
+        internal ulong ReserveVirtualAddress(int length, int alignment = 16)
+        {
+            ulong mask = (uint)(alignment - 1);
+            ulong address = checked(nextMarshalAddress + mask) & ~mask;
+            ulong next = checked((address + (uint)length + 16) & ~15UL);
+            if (IntPtr.Size == 4 && next > uint.MaxValue) throw new VmLimitException("Guest virtual addresses exhausted.");
+            nextMarshalAddress = next;
+            return address;
+        }
+
+        internal ulong BlockAddress(VmMemoryBlock block, VmPointer pointer)
+        {
+            pointer.CheckAddress();
+            block.VirtualBase ??= ReserveVirtualAddress(block.Pointer.Length, block.Alignment);
+            return checked(block.VirtualBase.Value + (ulong)pointer.Offset);
+        }
+
         private ulong MarshalAddress(VmPointer pointer)
         {
             if (pointer.Owner is not VmMemoryBlock block || !allocations.ContainsKey(block) ||
@@ -28,14 +45,7 @@ namespace ManagedILInterpreter
 
             if (!marshalBases.TryGetValue(block, out ulong address))
             {
-                address = nextMarshalAddress;
-                ulong next = checked((address + (uint)pointer.Length + 16) & ~15UL);
-                if (IntPtr.Size == 4 && next > uint.MaxValue)
-                {
-                    throw new VmLimitException("Guest virtual addresses exhausted.");
-                }
-
-                nextMarshalAddress = next;
+                address = BlockAddress(block, block.Pointer);
                 marshalBases.Add(block, address);
                 marshalRegions.Add(address, block);
             }
@@ -67,11 +77,11 @@ namespace ManagedILInterpreter
             return offset <= (ulong)pointer.Length ? pointer.Add((long)offset) : null;
         }
 
-        private static ulong LoadMarshalAddress(ReadOnlySpan<byte> bytes) => IntPtr.Size == 4
+        private ulong LoadMarshalAddress(ReadOnlySpan<byte> bytes) => GuestPointerSize == 4
             ? BinaryPrimitives.ReadUInt32LittleEndian(bytes) : BinaryPrimitives.ReadUInt64LittleEndian(bytes);
-        private static void StoreMarshalAddress(Span<byte> bytes, ulong address)
+        private void StoreMarshalAddress(Span<byte> bytes, ulong address)
         {
-            if (IntPtr.Size == 4)
+            if (GuestPointerSize == 4)
             {
                 BinaryPrimitives.WriteUInt32LittleEndian(bytes, checked((uint)address));
             }
@@ -220,7 +230,7 @@ namespace ManagedILInterpreter
 
             foreach (var child in record.Children)
             {
-                var slot = scratch.AsSpan(child.Offset, IntPtr.Size);
+                var slot = scratch.AsSpan(child.Offset, GuestPointerSize);
                 if (MarshalPointer(LoadMarshalAddress(slot))?.Owner == child.Block)
                 {
                     slot.Clear();

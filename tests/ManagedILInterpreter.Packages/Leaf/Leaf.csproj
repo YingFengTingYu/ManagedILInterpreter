@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(GuestTargetFramework)</TargetFramework>
     <AssemblyName>Leaf</AssemblyName>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <RootNamespace>Contracts</RootNamespace>

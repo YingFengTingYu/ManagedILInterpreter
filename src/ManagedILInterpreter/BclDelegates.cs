@@ -19,7 +19,21 @@ namespace ManagedILInterpreter
             return new BclMethod(body.Method, body.Type, body.Type, body.Arguments);
         }
 
-        private static bool TryDelegate(ManagedVm vm, MethodReference method, GenericContext generics,
+        internal static bool TryDescribeDelegate(ManagedVm vm, object? target, int index,
+            out (object Leaf, object? Target, MethodDefinition? Method, TypeReference? Owner, TypeReference[]? Arguments, bool Open, int Count) descriptor)
+        {
+            descriptor = default;
+            if (target is not BclDelegate bound || (uint)index >= (uint)bound.Count) return false;
+            var invocation = bound.CallAt(index);
+            var body = invocation.Function is { } function
+                ? vm.DescribePointer(function, invocation.Target, invocation.Definition)
+                : default;
+            descriptor = (bound.Leaf(index), invocation.Target, body.Method, body.Type, body.Arguments,
+                invocation.Binding == DelegateBinding.OpenInstance, bound.Count);
+            return true;
+        }
+
+        internal static bool TryDelegate(ManagedVm vm, MethodReference method, GenericContext generics,
             object? target, object?[] args, bool construct, out object? result)
         {
             result = null;

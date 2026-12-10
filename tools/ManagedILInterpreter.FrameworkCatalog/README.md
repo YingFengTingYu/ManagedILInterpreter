@@ -1,9 +1,5 @@
-# Framework metadata catalog
+# Building the framework images
 
-When you build the interpreter, this tool reads the Windows x64 .NET 10.0.15 runtime pack and writes `FrameworkCatalog.deflate` under the interpreter project's intermediate output directory. MSBuild embeds it in `ManagedILInterpreter.dll`. A consuming application uses the embedded catalog on every host platform.
+The interpreter build restores the exact Microsoft implementation package in [RuntimePack.props](../../src/ManagedILInterpreter/Framework/RuntimePack.props). The `pack-images` generator checks the SHA-256 of the entire nupkg, then checks the assembly identity and SHA-256 of every managed DLL against [Manifest.tsv](../../src/ManagedILInterpreter/Framework/Manifest.tsv). An extra, missing or modified DLL fails the build. The embedded ZIP preserves the original PE bytes, including metadata, IL bodies, resources and field initialization data. The runtime reads IL from the PE, including when precompiled native code is also present. Native runtime DLLs from the package are excluded.
 
-Guest reflection reads type declarations, member signatures, generic constraints, interface mappings, type forwarders and selected attributes from this catalog. The generator preserves declaration order, original metadata tokens, signature blobs and user-string offsets. A token is resolved against its source module. Guest assemblies supply their own metadata.
-
-The catalog omits method bodies and field initialization data. Executable behavior comes from the interpreter's framework bindings and the IL assemblies supplied by the host. Framework tokens and platform-specific declarations follow the pinned runtime pack; pointer width and guest structure layout follow the host.
-
-The runtime pack version is set in [ManagedILInterpreter.csproj](../../src/ManagedILInterpreter/ManagedILInterpreter.csproj). Restore the project before building. Changing the version can change reflected metadata, even when public API signatures match.
+The other generator command produces the compact declaration catalog used by the older binding infrastructure. It consumes the same pack. Public `IlSession` loads executable framework definitions and bodies from the embedded implementation images. The manifest generator and verification commands are documented in the [compatibility report](../../tests/OriginalBcl/README.md).

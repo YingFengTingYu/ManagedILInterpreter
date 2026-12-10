@@ -49,7 +49,7 @@ namespace ManagedILInterpreter
                 throw new TypeLoadException($"Invalid inline array declaration '{type}'.");
             }
 
-            if (length > MaxBlockBytes / IntPtr.Size)
+            if (length > MaxBlockBytes / GuestPointerSize)
             {
                 throw new VmLimitException($"Inline array '{type}' exceeds the element budget.");
             }
@@ -60,6 +60,12 @@ namespace ManagedILInterpreter
 
             void ValidateElement(TypeReference elementType)
             {
+                if (elementType is ByReferenceType && definition != null && assemblies.IsFrameworkImage(definition.Module) &&
+                    definition.CustomAttributes.Any(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.IsByRefLikeAttribute"))
+                {
+                    return;
+                }
+
                 if (elementType is GenericParameter || ManagedBcl.InvalidGenericArgument(this, elementType))
                 {
                     throw new TypeLoadException($"Unsupported inline array element '{elementType}'.");
@@ -113,8 +119,9 @@ namespace ManagedILInterpreter
                 return existing;
             }
 
-            ChargeBlock(checked(shape.Length * IntPtr.Size));
-            return value.InlineElements = NewArray(shape.Element, GenericContext.Empty, shape.Length);
+            ChargeBlock(checked(shape.Length * GuestPointerSize));
+            return value.InlineElements = shape.Element is ByReferenceType
+                ? new VmReference?[shape.Length] : NewArray(shape.Element, GenericContext.Empty, shape.Length);
         }
     }
 
@@ -128,6 +135,14 @@ namespace ManagedILInterpreter
 
         internal VmPointer Pointer(int index, bool readOnly)
         {
+            if (Element is ByReferenceType)
+            {
+                int width = vm.GuestPointerSize;
+                return new VmPointer(this, checked(index * width), checked(Length * width),
+                    (_, _, _) => throw new VmFaultException("Cannot access bytes of a managed byref buffer."))
+                    { ReadOnly = readOnly || source.IsReadOnly, Alignment = width };
+            }
+
             int unit = vm.MemorySize(Element);
             int length = checked(unit * Length);
             if (length > ManagedVm.MaxBlockBytes)

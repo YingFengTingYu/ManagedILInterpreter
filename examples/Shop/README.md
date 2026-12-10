@@ -75,7 +75,10 @@ Microsoft.Dynamic.dll
 Microsoft.Scripting.dll
 Microsoft.Scripting.Metadata.dll
 Mono.Unix.dll
-System.Linq.Expressions.dll
+System.CodeDom.dll
+System.Configuration.ConfigurationManager.dll
+System.Diagnostics.EventLog.dll
+System.Security.Cryptography.ProtectedData.dll
 main.py
 inventory/
   __init__.py
@@ -84,7 +87,7 @@ inventory/
 
 The host calls the entry DLL through `IlSession`. The guest configures the original IronPython 3.4.2 engine for interpreted execution, runs `main.py` and reads `receipt` from its scope. The example sets `NoImportLib` and uses IronPython's built-in importer to load `inventory`, whose initializer imports `.items`. All three files are regular UTF-8 source files. Keeping the directory name in the package key is necessary for relative import resolution. The replacement test changes only `inventory/items.py`, keeps a neighboring session alive, and invokes it again after the replacement. [Main module](IronPython/main.py) · [Package initializer](IronPython/inventory/__init__.py) · [Transaction rule](IronPython/inventory/items.py)
 
-The DLR is version 1.3.5. The project stages the supported expression-tree implementation from the Microsoft Windows x64 runtime package 8.0.34. Use that exact implementation image for the guest on every player platform. The desktop oracle resolves its framework libraries from the desktop runtime and restores `System.CodeDom` for DLR hosting. The Python example uses built-ins and its own package. Additional Python standard-library imports require their own modules and compatible framework operations. The C# dynamic binder and other language runtimes can still be supplied independently through guest files or `IlPackage` libraries.
+DLR 1.3.5 and its private dependencies ship with the guest. The interpreter supplies System.Linq.Expressions and Microsoft.CSharp from its embedded implementation pack. The Python example uses built-ins and local modules. See the [original BCL test results](../../tests/OriginalBcl/README.md) for the status of the five language packages.
 
 ## JSON coverage
 

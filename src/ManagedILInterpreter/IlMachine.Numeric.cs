@@ -13,6 +13,7 @@ namespace ManagedILInterpreter
                 int x => x != 0,
                 long x => x != 0,
                 nint x => x != 0,
+                VmWideNative x => x.Bits != 0,
                 bool x => x,
                 _ => true
             };
@@ -26,6 +27,7 @@ namespace ManagedILInterpreter
                 ulong x => unchecked((long)x),
                 nint x => x,
                 nuint x => unchecked((long)x),
+                VmWideNative x => x.Bits,
                 byte x => x,
                 sbyte x => x,
                 char x => x,
@@ -35,10 +37,11 @@ namespace ManagedILInterpreter
                 _ => throw new VmFaultException("Expected an integer on the evaluation stack.")
             };
 
-            private static ulong Unsigned(object? value, bool extendSignedNative = false) => value switch
+            private ulong Unsigned(object? value, bool extendSignedNative = false) => value switch
             {
-                int x => extendSignedNative ? unchecked((nuint)x) : unchecked((uint)x),
-                nint x => unchecked((nuint)x),
+                int x => !extendSignedNative ? unchecked((uint)x) :
+                    Vm.HasWideNativeIntegers ? unchecked((ulong)x) : unchecked((nuint)x),
+                nint x => Vm.HasWideNativeIntegers ? unchecked((ulong)(long)x) : unchecked((nuint)x),
                 _ => unchecked((ulong)Bits(value))
             };
 
@@ -94,6 +97,16 @@ namespace ManagedILInterpreter
                 {
                     order = -1;
                 }
+                else if (left is VmPointer { Owner: VmMemoryBlock leftBlock } lp && right is nint rn)
+                {
+                    ulong address = Vm.BlockAddress(leftBlock, lp);
+                    order = unordered ? address.CompareTo((ulong)(nuint)rn) : unchecked((nint)address).CompareTo(rn);
+                }
+                else if (right is VmPointer { Owner: VmMemoryBlock rightBlock } rp && left is nint ln)
+                {
+                    ulong address = Vm.BlockAddress(rightBlock, rp);
+                    order = unordered ? ((ulong)(nuint)ln).CompareTo(address) : ln.CompareTo(unchecked((nint)address));
+                }
                 else if (left is VmFunction aPointer && right is VmFunction bPointer)
                 {
                     order = string.CompareOrdinal(aPointer.Identity, bPointer.Identity);
@@ -108,11 +121,12 @@ namespace ManagedILInterpreter
 
                     order = a.CompareTo(b);
                 }
-                else if (left is int or long or nint && right is int or long or nint)
+                else if (left is int or long or nint or VmWideNative && right is int or long or nint or VmWideNative)
                 {
                     // CoreCLR sign-extends int32 before cgt.un/clt.un against native int.
                     // The unsigned conditional branches zero-extend int32 instead.
-                    bool extendSignedNative = code is (Code.Cgt_Un or Code.Clt_Un) && (left is nint || right is nint);
+                    bool extendSignedNative = code is (Code.Cgt_Un or Code.Clt_Un) &&
+                        (left is nint or VmWideNative || right is nint or VmWideNative);
                     order = unordered ? Unsigned(left, extendSignedNative).CompareTo(Unsigned(right, extendSignedNative)) :
                         Bits(left).CompareTo(Bits(right));
                 }
@@ -190,14 +204,18 @@ namespace ManagedILInterpreter
                             {
                                 stack.Push(Binary<long, ulong>(code, Bits(left), Bits(right)));
                             }
-                            else if (left is nint || right is nint && code is not (Code.Shl or Code.Shr or Code.Shr_Un))
+                            else if (left is nint or VmWideNative ||
+                                right is nint or VmWideNative && code is not (Code.Shl or Code.Shr or Code.Shr_Un))
                             {
                                 // Checked unsigned arithmetic widens int32 as unsigned in CoreCLR.
                                 // LeanCLR's Mono interpreter widens as signed for these operations.
                                 bool zeroExtend = !Vm.Profile.MonoCompatibility &&
                                     code is (Code.Add_Ovf_Un or Code.Sub_Ovf_Un or Code.Mul_Ovf_Un);
-                                nint Promote(object? value) => zeroExtend ? unchecked((nint)Unsigned(value)) : (nint)Bits(value);
-                                stack.Push(Binary<nint, nuint>(code, Promote(left), Promote(right)));
+                                long Promote(object? value) => zeroExtend ? unchecked((long)Unsigned(value)) : Bits(value);
+                                long a = Promote(left), b = Promote(right);
+                                stack.Push(Vm.HasWideNativeIntegers
+                                    ? Vm.NativeInteger(Binary<long, ulong>(code, a, b), unsigned: false)
+                                    : (object)Binary<nint, nuint>(code, (nint)a, (nint)b));
                             }
                             else
                             {
@@ -216,7 +234,10 @@ namespace ManagedILInterpreter
                                 case double d when code == Code.Neg: stack.Push(-d); break;
                                 case int i: stack.Push(code == Code.Neg ? -i : ~i); break;
                                 case long l: stack.Push(code == Code.Neg ? -l : ~l); break;
-                                case nint n: stack.Push(code == Code.Neg ? -n : ~n); break;
+                                case nint or VmWideNative:
+                                    long bits = Bits(value);
+                                    stack.Push(Vm.NativeInteger(code == Code.Neg ? -bits : ~bits, unsigned: false));
+                                    break;
                                 default: throw Invalid($"Invalid {code} operand");
                             }
                             return;
@@ -267,8 +288,14 @@ namespace ManagedILInterpreter
                     case Code.Conv_U4: case Code.Conv_Ovf_U4: case Code.Conv_Ovf_U4_Un: ConvertInteger<uint>(code); return;
                     case Code.Conv_I8: case Code.Conv_Ovf_I8: case Code.Conv_Ovf_I8_Un: ConvertInteger<long>(code); return;
                     case Code.Conv_U8: case Code.Conv_Ovf_U8: case Code.Conv_Ovf_U8_Un: ConvertInteger<ulong>(code); return;
-                    case Code.Conv_I: case Code.Conv_Ovf_I: case Code.Conv_Ovf_I_Un: ConvertInteger<nint>(code); return;
-                    case Code.Conv_U: case Code.Conv_Ovf_U: case Code.Conv_Ovf_U_Un: ConvertInteger<nuint>(code); return;
+                    case Code.Conv_I: case Code.Conv_Ovf_I: case Code.Conv_Ovf_I_Un:
+                        if (Vm.HasWideNativeIntegers) ConvertInteger<long>(code, wideNative: true);
+                        else ConvertInteger<nint>(code);
+                        return;
+                    case Code.Conv_U: case Code.Conv_Ovf_U: case Code.Conv_Ovf_U_Un:
+                        if (Vm.HasWideNativeIntegers) ConvertInteger<ulong>(code, wideNative: true);
+                        else ConvertInteger<nuint>(code);
+                        return;
                     default: throw Invalid($"Unsupported or unsafe IL opcode {code}");
                 }
             }
@@ -301,12 +328,12 @@ namespace ManagedILInterpreter
                 };
             }
 
-            private void ConvertInteger<T>(Code code) where T : IBinaryInteger<T>
+            private void ConvertInteger<T>(Code code, bool wideNative = false) where T : IBinaryInteger<T>
             {
                 var input = Pop();
                 if (input is string text && code is Code.Conv_I or Code.Conv_U)
                 {
-                    stack.Push(Vm.StringData(text).Add(-ManagedVm.StringDataOffset));
+                    stack.Push(Vm.StringData(text).Add(-Vm.StringDataOffset));
                     return;
                 }
                 if (input == null && code is Code.Conv_I or Code.Conv_U)
@@ -319,6 +346,10 @@ namespace ManagedILInterpreter
                     stack.Push(input);
                     return;
                 }
+                if (input is VmPointer { SymbolicId: { } id } pointer)
+                    input = checked(id + (nint)pointer.Offset);
+                else if (input is VmPointer { Owner: VmMemoryBlock block } memory)
+                    input = unchecked((nint)Vm.BlockAddress(block, memory));
                 bool overflow = code is not (Code.Conv_I1 or Code.Conv_U1 or Code.Conv_I2 or Code.Conv_U2
                     or Code.Conv_I4 or Code.Conv_U4 or Code.Conv_I8 or Code.Conv_U8 or Code.Conv_I or Code.Conv_U);
                 bool unsigned = code is Code.Conv_U8 or Code.Conv_U or Code.Conv_Ovf_I1_Un or Code.Conv_Ovf_U1_Un
@@ -359,7 +390,7 @@ namespace ManagedILInterpreter
                     result = overflow ? T.CreateChecked(Bits(input)) : T.CreateTruncating(Bits(input));
                 }
 
-                stack.Push(Normalize(result));
+                stack.Push(wideNative ? Vm.NativeInteger(Bits(result), unsigned: false) : Normalize(result));
             }
 
             // LeanCLR's native Mono conversion narrows signed 64-bit intermediates for U4.

@@ -4,6 +4,21 @@ namespace ManagedILInterpreter
 {
     internal static partial class ManagedBcl
     {
+        internal static object? PrepareRuntimeDelegate(ManagedVm vm, TypeReference type, MethodDefinition definition,
+            TypeReference owner, TypeReference[]? arguments, object? target, int flags, out bool open)
+        {
+            open = false;
+            if (DelegateShape(vm, type) is not { } signature ||
+                definition.IsStatic && (flags & 2) != 0 || !definition.IsStatic && (flags & 1) != 0)
+                return null;
+            var function = new BclMethod(definition, owner, owner, arguments);
+            var bound = BindDelegate(vm, function, signature.Return, signature.Parameters, target,
+                (flags & 4) == 0, exactSignature: (flags & 64) == 0);
+            if (bound == null) return null;
+            open = bound.Binding == DelegateBinding.OpenInstance || definition.IsStatic && bound.Binding == DelegateBinding.Direct;
+            return open && (flags & 8) != 0 || !open && target == null && (flags & 16) != 0 ? null : new BclDelegate(type, bound);
+        }
+
         private static bool TryCreateDelegate(ManagedVm vm, MethodReference site, object? target, object?[] args, out object? result)
         {
             result = null;

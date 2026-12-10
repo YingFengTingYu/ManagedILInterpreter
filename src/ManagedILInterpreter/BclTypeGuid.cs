@@ -12,7 +12,7 @@ namespace ManagedILInterpreter
         // The namespace identifier used by CoreCLR's CorGuidFromNameW.
         private static readonly byte[] TypeGuidNamespace = new Guid("69f9cbc9-da05-11d1-9408-0000f8083460").ToByteArray(bigEndian: true);
 
-        private static bool TryTypeGuid(ManagedVm vm, TypeReference type, TypeDefinition? definition, out Guid guid)
+        internal static bool TryTypeGuid(ManagedVm vm, TypeReference type, TypeDefinition? definition, out Guid guid)
         {
             guid = Guid.Empty;
             if (type is ArrayType or PointerType or ByReferenceType or FunctionPointerType or GenericParameter)

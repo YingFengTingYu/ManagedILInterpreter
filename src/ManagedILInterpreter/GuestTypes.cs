@@ -7,17 +7,25 @@ using ParameterModifier = System.Reflection.ParameterModifier;
 
 namespace ManagedILInterpreter
 {
-    internal sealed class VmFaultException(string message, Exception? inner = null) : Exception(message, inner);
+    internal sealed class VmFaultException(string message, Exception? inner = null) : Exception(message, inner)
+    {
+        internal bool Traced { get; set; }
+    }
     internal sealed class VmLimitException(string message) : Exception(message);
-    internal sealed class GuestException(object value) : Exception(value is GuestObject guest ? guest.BaseExceptionMessage : value.ToString())
+    internal sealed class GuestException(object value, Exception? diagnosticCause = null) :
+        Exception(value is GuestObject guest ? guest.BaseExceptionMessage : value.ToString(), diagnosticCause)
     {
         public object Value { get; } = value;
     }
+
+    // A package can have a larger native integer width than the executing host.
+    internal readonly record struct VmWideNative(long Bits, bool Unsigned);
 
     internal class VmReference(Func<object?> read, Action<object?> write, TypeReference? elementType = null,
         object? owner = null, object? location = null, Func<VmPointer>? pointer = null, bool readOnly = false,
         Func<object?>? readNullablePayload = null)
     {
+        internal VmPointer? ByteView { get; init; }
         public object? Value { get => read(); set => write(value); }
         public TypeReference? ElementType { get; } = elementType;
         internal object? Owner => owner;
@@ -33,12 +41,22 @@ namespace ManagedILInterpreter
             ? new(read, write, type, owner ?? this, location, pointer, readOnly, readNullablePayload) : this;
     }
 
+    // Low tag bits on an opaque runtime slot. Dereferencing a tagged value is invalid.
+    internal sealed class AlignedSlot(VmReference slot, int tag = 0) : VmReference(
+        () => tag == 0 ? slot.Value : throw new VmFaultException("Unaligned runtime slot."),
+        value => { if (tag != 0) throw new VmFaultException("Unaligned runtime slot."); slot.Value = value; },
+        slot.ElementType, slot, tag)
+    {
+        internal VmReference Slot => slot;
+        internal int Tag => tag;
+    }
+
     internal sealed record GuestExceptionState(string? Message, object? Inner, string? Source = null, string? HelpLink = null);
 
     internal class GuestObject(TypeReference type, bool isStruct)
     {
         public GuestExceptionState? ExceptionState { get; set; }
-        internal string BaseExceptionMessage => ExceptionState?.Message ?? $"Exception of type '{Type.FullName.Replace('/', '+')}' was thrown.";
+        internal string BaseExceptionMessage => ExceptionState?.Message ?? Fields.FirstOrDefault(p => p.Key.FullName == "System.String System.Exception::_message").Value as string ?? $"Exception of type '{Type.FullName.Replace('/', '+')}' was thrown.";
         internal int ExceptionHResult { get; set; }
         public TypeReference Type { get; } = type;
         public bool IsStruct { get; } = isStruct;
@@ -132,6 +150,7 @@ namespace ManagedILInterpreter
                     return ResolveType(optional.ElementType, generics);
                 default:
                     var canonical = assemblies.Canonical(type);
+                    if (Profile.Framework != null) return canonical;
                     return canonical.FullName == ManagedBcl.BigIntegerName ? assemblies.CanonicalBigInteger(canonical) :
                         ManagedBcl.CanonicalBoundValue(canonical);
             }
@@ -172,16 +191,19 @@ namespace ManagedILInterpreter
                 return TypeKey(dataPointer.ElementType) + "*";
             }
 
+            bool usePack = type.Module?.AssemblyResolver is PackageAssemblies { UsesFrameworkPack: true };
+            if (usePack && type is not TypeDefinition)
+                type = ((PackageAssemblies)type.Module!.AssemblyResolver).Canonical(type);
             var scope = PackageAssemblies.Scope(type);
             var custom = type.Scope is ModuleDefinition definitionScope ? PackageAssemblies.CustomScopeId(definitionScope) : 0;
             string identity = custom == 0 ? scope.FullName : scope.FullName + "\0context:" + custom.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (type.GetElementType().Scope is ModuleReference module &&
-                (module is ModuleDefinition definition ? !definition.IsMain : module.Name != type.Module.Assembly.MainModule.Name))
+                (module is ModuleDefinition definition ? !definition.IsMain : module.Name != type.Module!.Assembly.MainModule.Name))
             {
                 // Private definitions (including <Module>) may be repeated in different modules.
                 return identity + "\0" + module.Name + ":" + type.FullName;
             }
-            string prefix = PackageAssemblies.IsFramework(scope) ? ManagedBcl.FrameworkScopeKey(type, scope) : identity;
+            string prefix = !usePack && PackageAssemblies.IsFramework(scope) ? ManagedBcl.FrameworkScopeKey(type, scope) : identity;
             string name = type.FullName;
             if (type.MetadataToken.RID == 0 || type is TypeSpecification) return prefix + ":" + name;
 
@@ -239,7 +261,18 @@ namespace ManagedILInterpreter
         internal object? Box(object? value, TypeReference type)
         {
             if (value == null) return null;
-            type = NullableElement(type) ?? type;
+            if (NullableElement(type) is { } element)
+            {
+                if (Bindings != null)
+                {
+                    var slot = new VmReference(() => value, v => value = v, type);
+                    var hasValue = new MethodReference("get_HasValue", type.Module.TypeSystem.Boolean, type) { HasThis = true };
+                    if (!Equals(Call(hasValue, GenericContext.Empty, slot, []), true)) return null;
+                    var getValue = new MethodReference("GetValueOrDefault", element, type) { HasThis = true };
+                    value = Call(getValue, GenericContext.Empty, slot, []);
+                }
+                type = element;
+            }
             var converted = ConvertValue(value, type, GenericContext.Empty);
             var boxed = ManagedBcl.BoxBoundEnum(converted, type);
             if (!type.IsValueType || !ReferenceEquals(boxed, value)) return boxed;
@@ -358,7 +391,7 @@ namespace ManagedILInterpreter
                 throw new VmFaultException($"Unbound generic parameter '{type}'.");
             }
 
-            var definition = FindGuestType(type);
+            var definition = type.IsPrimitive ? null : FindGuestType(type);
             if (definition == null && ManagedBcl.DefaultReflectionHandle(type) is { } handle)
             {
                 return handle;
@@ -448,6 +481,7 @@ namespace ManagedILInterpreter
 
             if (value is GuestEnum item)
             {
+                if (Bindings != null) return IsGuestAssignable(item.Type, type);
                 return TypeKey(item.Type) == TypeKey(type) ||
                     PackageAssemblies.IsFramework(PackageAssemblies.Scope(type)) &&
                     type.FullName is "System.Enum" or "System.ValueType" or "System.IComparable" or
@@ -471,18 +505,22 @@ namespace ManagedILInterpreter
             {
                 return IsGuestAssignable(new ArrayType(element), type);
             }
+            if (Bindings != null && ManagedBcl.RuntimeTypeOf(this, type.Module, value) is { } runtime)
+            {
+                return IsGuestAssignable(runtime, type);
+            }
             return ManagedBcl.IsVariantInstance(this, value, type) || ManagedBcl.IsInstance(value, type);
         }
 
         public object? ConvertValue(object? value, TypeReference type, GenericContext generics)
         {
             type = ResolveType(type, generics);
-            if (ManagedBcl.TryUnwrapBoundEnum(value, type, out var enumNumber))
+            if (profile.Framework == null && ManagedBcl.TryUnwrapBoundEnum(value, type, out var enumNumber))
             {
                 return enumNumber;
             }
 
-            if (value != null && ManagedBcl.InvalidSpanConversion(value, type))
+            if (profile.Framework == null && value != null && ManagedBcl.InvalidSpanConversion(value, type))
             {
                 throw new VmFaultException("Cannot convert a span or its enumerator to an unrelated type.");
             }
@@ -491,6 +529,7 @@ namespace ManagedILInterpreter
             {
                 return value switch
                 {
+                    VmPointer export when Bindings?.IsExport(export) == true => export,
                     VmFunction or null => value,
                     // A guest can store an integer cast, but calli only dispatches a VmFunction.
                     nint n => n == 0 ? null : n,
@@ -515,6 +554,7 @@ namespace ManagedILInterpreter
                     return null;
                 }
 
+                if (value is VmPointer memory) return MemoryAddress(memory, byref.ElementType);
                 return value is VmReference address ? address.Typed(byref.ElementType) :
                                     throw new InvalidCastException("Expected a managed address.");
             }
@@ -558,30 +598,32 @@ namespace ManagedILInterpreter
             {
                 return value;
             }
-            if (type.FullName == HandleType && PackageAssemblies.IsFramework(PackageAssemblies.Scope(type)))
+            if (Bindings == null && type.FullName == HandleType && PackageAssemblies.IsFramework(PackageAssemblies.Scope(type)))
             {
                 return value is GuestHandle handle ? new GuestHandle(handle.Entry) : throw new InvalidCastException(type.FullName);
             }
-            if (ManagedBcl.IsInterfaceMapping(type))
+            if (Bindings == null && ManagedBcl.IsInterfaceMapping(type))
             {
                 return value is ManagedBcl.GuestInterfaceMapping mapping ? (object)mapping : throw new InvalidCastException(type.FullName);
             }
-            if (ManagedBcl.IsIndexOrRange(type) || ManagedBcl.IsParameterModifier(type))
+            if (profile.Framework == null && (ManagedBcl.IsIndexOrRange(type) || ManagedBcl.IsParameterModifier(type)))
             {
                 return ManagedBcl.IsInstance(value, type) ? Copy(value) : throw new InvalidCastException(type.FullName);
             }
 
-            if (ManagedBcl.IsWideNumericType(type) || ManagedBcl.IsBigIntegerType(type))
+            if (profile.Framework == null && (ManagedBcl.IsWideNumericType(type) || ManagedBcl.IsBigIntegerType(type)))
             {
                 return ManagedBcl.IsInstance(value, type) ? Copy(value) : throw new InvalidCastException(type.FullName);
             }
 
             if (NullableElement(type) is { } underlying)
             {
+                if (Bindings != null)
+                    return value is GuestObject nullable && TypeKey(nullable.Type) == TypeKey(type) ? Copy(nullable) : throw new InvalidCastException(type.FullName);
                 return ConvertValue(value, underlying, GenericContext.Empty);
             }
 
-            if (FindGuestType(type) is { } definition)
+            if (!type.IsPrimitive && type.MetadataType != MetadataType.String && FindGuestType(type) is { } definition)
             {
                 if (definition.IsEnum)
                 {
@@ -609,13 +651,22 @@ namespace ManagedILInterpreter
                 MetadataType.Int64 => Integral(value),
                 MetadataType.UInt64 => (ulong)Integral(value),
                 MetadataType.IntPtr or MetadataType.UIntPtr when value is VmFunction or VmReference or VmPointer => value,
-                MetadataType.IntPtr => (nint)Integral(value),
-                MetadataType.UIntPtr => (nuint)Integral(value),
+                MetadataType.IntPtr => NativeInteger(Integral(value), unsigned: false),
+                MetadataType.UIntPtr => NativeInteger(Integral(value), unsigned: true),
                 MetadataType.Single => Convert.ToSingle(value),
                 MetadataType.Double => Convert.ToDouble(value),
                 MetadataType.String => (string)value,
                 _ => value
             };
+        }
+
+        internal bool HasWideNativeIntegers => IntPtr.Size == sizeof(int) && GuestPointerSize == sizeof(long);
+
+        internal object NativeInteger(long bits, bool unsigned)
+        {
+            if (HasWideNativeIntegers && (bits is < int.MinValue or > int.MaxValue || unsigned && bits < 0))
+                return new VmWideNative(bits, unsigned);
+            return unsigned ? (object)unchecked((nuint)bits) : unchecked((nint)bits);
         }
 
         private static long Integral(object value) => value switch
@@ -624,6 +675,7 @@ namespace ManagedILInterpreter
             ulong u => unchecked((long)u),
             nint n => (long)n,
             nuint u => unchecked((long)u),
+            VmWideNative native => native.Bits,
             float f => (long)f,
             double d => (long)d,
             _ => Convert.ToInt64(value)
@@ -716,7 +768,7 @@ namespace ManagedILInterpreter
                 }
                 // The box has the layout of T, never Nullable<T>. Provide an
                 // address to the reconstructed nullable value for IL 'unbox'.
-                object? nullable = Copy(value);
+                object? nullable = Bindings == null ? Copy(value) : ReconstructNullable(value, type, underlying);
                 return new(() => nullable, v => nullable = ConvertValue(v, type, GenericContext.Empty));
             }
             if (value is null)
@@ -762,6 +814,8 @@ namespace ManagedILInterpreter
                 ulong => BoxRef<ulong>(value),
                 float => BoxRef<float>(value),
                 double => BoxRef<double>(value),
+                VmWideNative native => new VmReference(() => value,
+                    updated => Unsafe.Unbox<VmWideNative>(value) = new(Integral(updated!), native.Unsigned)),
                 Half => BoxRef<Half>(value),
                 Int128 => BoxRef<Int128>(value),
                 UInt128 => BoxRef<UInt128>(value),

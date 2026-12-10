@@ -18,7 +18,11 @@ namespace ManagedILInterpreter
             if (value is AccessViolationException) return new GuestException(value);
             if (value is Exception exception) return exception;
             if (value is GuestObject guest && IsGuestAssignable(guest.Type,
-                new TypeReference("System", "Exception", module, module.TypeSystem.CoreLibrary))) return new GuestException(guest);
+                new TypeReference("System", "Exception", module, module.TypeSystem.CoreLibrary)))
+            {
+                var cause = new GuestException(guest);
+                return Bindings?.PrepareThrow(guest, cause) ?? cause;
+            }
             hasWrappedNonException = true;
             return new RuntimeWrappedException(value);
         }
@@ -87,7 +91,12 @@ namespace ManagedILInterpreter
             {
                 var restored = ex as RestoredGuestException;
                 ex = restored?.Cause ?? ex;
-                var value = ex is GuestException guest ? guest.Value : ex;
+                object value = ex is GuestException guest ? guest.Value : ex;
+                if (value is Exception hostFault && Vm.Bindings != null)
+                {
+                    value = Vm.Bindings.ImportFault(hostFault);
+                    ex = new GuestException(value, hostFault.InnerException);
+                }
                 var previous = restored == null ? Vm.ExceptionTrace(value) : restored.Snapshot;
                 bool rethrow = current.OpCode.Code == Code.Rethrow;
                 void Record(Frame stop) => Vm.RememberTrace(value, previous, Capture(Vm, this, stop), rethrow, restored != null);

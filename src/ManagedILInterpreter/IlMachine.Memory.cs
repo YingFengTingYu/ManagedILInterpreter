@@ -61,8 +61,15 @@ namespace ManagedILInterpreter
                 // A managed bool slot uses byte indirect opcodes even when its enclosing value
                 // contains references and has no transferable byte layout.
                 bool booleanIndirect = current.OpCode.Code is Code.Ldind_I1 or Code.Ldind_U1 or Code.Stind_I1;
+                bool matchingIntegerSlot = address is VmReference { ElementType: { } slotType } &&
+                    (current.OpCode.Code, slotType.MetadataType) is
+                        (Code.Ldind_I1 or Code.Ldind_U1 or Code.Stind_I1, MetadataType.Byte or MetadataType.SByte) or
+                        (Code.Ldind_I2 or Code.Ldind_U2 or Code.Stind_I2, MetadataType.Int16 or MetadataType.UInt16 or MetadataType.Char) or
+                        (Code.Ldind_I4 or Code.Ldind_U4 or Code.Stind_I4, MetadataType.Int32 or MetadataType.UInt32) or
+                        (Code.Ldind_I8 or Code.Stind_I8, MetadataType.Int64 or MetadataType.UInt64);
                 if (address is VmReference slot &&
                     (slot.ElementType == null || ManagedVm.TypeKey(type) == ManagedVm.TypeKey(slot.ElementType) ||
+                    matchingIntegerSlot ||
                     booleanIndirect && slot.ElementType.MetadataType == MetadataType.Boolean ||
                     enumIndirect && ManagedBcl.IsBoundEnumType(slot.ElementType)))
                 {
@@ -98,6 +105,21 @@ namespace ManagedILInterpreter
 
             private object PointerArithmetic(Code code, object? left, object? right)
             {
+                if (left is AlignedSlot slot && code is Code.And or Code.Or)
+                {
+                    long mask = Bits(right);
+                    if (code == Code.And && mask is >= 0 and < 8) return (nint)(slot.Tag & mask);
+                    if (code == Code.And && ~mask is >= 0 and < 8) return new AlignedSlot(slot.Slot, slot.Tag & (int)mask);
+                    if (code == Code.Or && mask is >= 0 and < 8) return new AlignedSlot(slot.Slot, slot.Tag | (int)mask);
+                    throw Invalid("Invalid tag mask for a runtime handle");
+                }
+                if (code is Code.Xor or Code.Shl or Code.Shr or Code.Shr_Un or Code.Or &&
+                    (left is VmPointer { SymbolicId: not null } || right is VmPointer { SymbolicId: not null }))
+                {
+                    nint Number(object? value) => value is VmPointer { SymbolicId: { } id } p
+                        ? checked(id + (nint)p.Offset) : (nint)Bits(value);
+                    return Binary<nint, nuint>(code, Number(left), Number(right));
+                }
                 if (left is VmReference or VmPointer && right is VmReference or VmPointer)
                 {
                     var a = Vm.AsPointer(left);
@@ -111,6 +133,8 @@ namespace ManagedILInterpreter
                 }
                 return code switch
                 {
+                    Code.And when left is VmPointer p && right is int or nint && Bits(right) >= 0 && Bits(right) < p.Alignment =>
+                        (nint)(p.Offset & Bits(right)),
                     Code.Add or Code.Add_Ovf or Code.Add_Ovf_Un when left is VmReference or VmPointer =>
                         Vm.AsPointer(left).Add(Bits(right)),
                     Code.Add or Code.Add_Ovf or Code.Add_Ovf_Un => Vm.AsPointer(right).Add(Bits(left)),

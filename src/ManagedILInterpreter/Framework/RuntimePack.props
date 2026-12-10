@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <BclPackageId>Microsoft.NETCore.App.Runtime.win-x64</BclPackageId>
+    <BclPackageVersion>11.0.0</BclPackageVersion>
+    <BclPackagePath>runtimes/win-x64/lib/net11.0</BclPackagePath>
+    <BclPackageSha256>1ACB5DA59CD994D3D50C9C52A9701BC8342948A1D8E4165F49BEDF267C286B36</BclPackageSha256>
+  </PropertyGroup>
+</Project>

@@ -9,7 +9,7 @@ namespace ManagedILInterpreter
     {
         // CoreCLR and NativeAOT place the first UTF-16 code unit after a method-table
         // pointer and the string length. Guest addresses expose only the character data.
-        internal static int StringDataOffset => IntPtr.Size + sizeof(int);
+        internal int StringDataOffset => GuestPointerSize + sizeof(int);
 
         private readonly ConditionalWeakTable<string, StringConstruction> stringConstructions = new();
 
@@ -35,6 +35,33 @@ namespace ManagedILInterpreter
         internal object? PublishedString(object? value) =>
             value is string text && stringConstructions.TryGetValue(text, out var construction)
                 ? construction.Published ?? text : value;
+
+        internal string? ImmutableString(string text) =>
+            stringConstructions.TryGetValue(text, out var construction) ? construction.Published : text;
+
+        internal bool GuestStringsEqual(string? first, string? second)
+        {
+            if (ReferenceEquals(first, second)) return true;
+            if (first == null || second == null || first.Length != second.Length) return false;
+
+            var left = StringCharacters(first);
+            var right = StringCharacters(second);
+            while (!left.IsEmpty)
+            {
+                int count = Math.Min(left.Length, MaxBlockBytes / sizeof(char));
+                ChargeBlock(count * sizeof(char));
+                if (!left[..count].SequenceEqual(right[..count])) return false;
+                left = left[count..];
+                right = right[count..];
+            }
+            return true;
+        }
+
+        private ReadOnlySpan<char> StringCharacters(string value)
+        {
+            if (!stringConstructions.TryGetValue(value, out var construction)) return value;
+            return construction.Buffer is { } buffer ? buffer : construction.Published ?? value;
+        }
 
         internal object? PublishString(object? value)
         {
@@ -189,7 +216,7 @@ namespace ManagedILInterpreter
             });
         }
 
-        private int TerminatedLength(VmPointer source, bool chars)
+        internal int TerminatedLength(VmPointer source, bool chars)
         {
             int width = chars ? 2 : 1;
             for (int offset = 0; offset <= MaxBlockBytes;)

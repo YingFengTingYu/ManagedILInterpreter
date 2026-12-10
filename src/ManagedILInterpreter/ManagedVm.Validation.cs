@@ -107,6 +107,9 @@ namespace ManagedILInterpreter
                     continue;
                 }
 
+                // Validate framework bodies at dispatch. Following every cold branch here would
+                // reject pure managed paths that never reach an unavailable runtime service.
+                if (assemblies.IsFrameworkImage(method.Module)) continue;
                 CheckInitializers(method.DeclaringType);
                 if (IsRuntimeAsync(method) && !method.HasBody)
                 {
@@ -120,6 +123,7 @@ namespace ManagedILInterpreter
 
                 if (method.IsPInvokeImpl || method.IsInternalCall)
                 {
+                    if (profile.Framework != null) throw FrameworkFailure(method, IlExecutionKind.Denied, "guest native imports are disabled");
                     ValidateNativeImport(method);
                     continue;
                 }
@@ -164,7 +168,7 @@ namespace ManagedILInterpreter
 
                     var owner = ResolveType(called.DeclaringType, GenericContext.Empty);
                     var scope = PackageAssemblies.Scope(owner);
-                    if (PackageAssemblies.IsFramework(scope) && (!assemblies.HasImage(scope, owner.Module) || PackageAssemblies.IsFSharp(scope)))
+                    if (profile.Framework == null && PackageAssemblies.IsFramework(scope) && (!assemblies.HasImage(scope, owner.Module) || PackageAssemblies.IsFSharp(scope)))
                     {
                         if (UnavailableCapability(owner, called))
                         {
@@ -184,7 +188,14 @@ namespace ManagedILInterpreter
                     var target = FindMethod(called, owner);
                     if (target is { } guest)
                     {
+                        if (report != null && assemblies.IsFrameworkImage(guest.Method.Module) &&
+                            Bindings?.Inspect(guest.Method) is { } issue) report.AddIssue(roots[0].FullName, issue);
                         if (!IsObjectArrayDelegateFactory(guest.Method)) pending.Enqueue(guest.Method);
+                    }
+                    else if (profile.Framework != null && owner is not ArrayType)
+                    {
+                        Trace(IlExecutionKind.Unimplemented, method, $"missing member '{called.FullName}' in '{scope.FullName}'");
+                        throw At(method, instruction, $"missing member '{called.FullName}' in '{scope.FullName}'");
                     }
                     else if (code == Code.Jmp)
                     {

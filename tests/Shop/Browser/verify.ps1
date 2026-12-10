@@ -1,7 +1,8 @@
 #Requires -Version 7.4
 param(
     [string]$Work = (Join-Path $PSScriptRoot '../../../artifacts/shop-check'),
-    [string]$Browser = "${env:ProgramFiles}/Google/Chrome/Application/chrome.exe"
+    [string]$Browser = "${env:ProgramFiles}/Google/Chrome/Application/chrome.exe",
+    [ValidateRange(1, 7200)][int]$TimeoutSeconds = 3600
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -37,4 +38,4 @@ $testFiles = @($baselineFile, (Join-Path $workPath 'backpack-clr.json'), (Join-P
     (Join-Path $PSScriptRoot '../../../examples/Shop/catalog.json'))
 $testFiles += foreach ($fixture in 'backpack.json', 'bad-catalog.json', 'bad-save.json') { Join-Path $PSScriptRoot "../$fixture" }
 Copy-Item -LiteralPath $testFiles -Destination $site
-python (Join-Path $PSScriptRoot 'run.py') $site $Browser
+python (Join-Path $PSScriptRoot 'run.py') $site $Browser --timeout $TimeoutSeconds

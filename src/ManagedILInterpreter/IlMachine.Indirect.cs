@@ -138,7 +138,14 @@ namespace ManagedILInterpreter
                 var source = Pop();
                 // Keep pointer values in typed storage. Their VM owners and bounds
                 // cannot be represented by the byte view of a native integer.
-                if (source is TypedStorageReference { ElementType: PointerType } pointer)
+                if (source is VmReference location && (location.ElementType == null ||
+                    location.ElementType.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr) &&
+                    location.Value is { } symbolic && symbolic is VmPointer or VmReference or VmFunction)
+                {
+                    stack.Push(symbolic);
+                    return;
+                }
+                if (source is TypedStorageReference { ElementType: PointerType or FunctionPointerType } pointer)
                 {
                     stack.Push(pointer.Value);
                     return;
@@ -151,14 +158,14 @@ namespace ManagedILInterpreter
             {
                 var value = Pop();
                 var destination = Pop();
-                if (destination is TypedStorageReference { ElementType: PointerType type } pointer)
+                if (destination is TypedStorageReference { ElementType: PointerType or FunctionPointerType } pointer)
                 {
                     if (pointer.IsReadOnly)
                     {
                         throw new VmFaultException("Cannot write through a read-only guest address.");
                     }
 
-                    pointer.Value = Vm.ConvertValue(value, type, GenericContext.Empty);
+                    pointer.Value = Vm.ConvertValue(value, pointer.ElementType!, GenericContext.Empty);
                     return;
                 }
 
@@ -173,6 +180,15 @@ namespace ManagedILInterpreter
                     throw new NullReferenceException();
                 }
 
+                if (pointer is VmPointer export && Vm.Bindings is { } bindings && bindings.IsExport(export))
+                {
+                    if (!Vm.Assemblies.IsFrameworkImage(Method.Module) || signature.Parameters.Count != 1)
+                        throw Vm.FrameworkFailure(Method, IlExecutionKind.Denied, "invalid runtime export call site");
+                    var returned = bindings.InvokeExport(Method, signature, export, [Pop()]);
+                    var resultType = Vm.ResolveType(signature.ReturnType, generics);
+                    if (resultType.MetadataType != MetadataType.Void) Load(returned, resultType);
+                    return;
+                }
                 if (pointer is not VmFunction function || !Vm.PointerMatches(function, signature, generics))
                 {
                     throw new ArgumentException($"calli requires a matching managed method handle at IL_{current.Offset:X4} in '{Method.FullName}'.");

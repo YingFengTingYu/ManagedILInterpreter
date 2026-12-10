@@ -34,6 +34,8 @@ namespace ManagedILInterpreter
             var assembly = AssemblyDefinition.CreateAssembly(definition, "RefEmit_InMemoryManifestModule",
                 new ModuleParameters { Kind = ModuleKind.Dll, AssemblyResolver = this });
             var module = assembly.MainModule;
+            if (framework?.Find("System.Private.CoreLib") is { } coreImage)
+                module.AssemblyReferences.Add(AssemblyNameReference.Parse(coreImage.Identity));
             emitModules.Add(module, new());
             AllocateEmitToken(module.Types[0]);
             types.Add((name, module.Types[0].FullName), module.Types[0]);

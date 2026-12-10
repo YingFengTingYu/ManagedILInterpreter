@@ -358,7 +358,8 @@ namespace ManagedILInterpreter
                 throw new VmFaultException("Nested value type layout exceeds the interpreter limit.");
             }
 
-            if (type is PointerType or FunctionPointerType or ByReferenceType)
+            if (type.IsPrimitive || type is PointerType or FunctionPointerType or ByReferenceType ||
+                type.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr)
             {
                 return false;
             }

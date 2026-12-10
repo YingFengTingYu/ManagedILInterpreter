@@ -564,7 +564,7 @@ namespace ManagedILInterpreter
                     if (!method.HasThis && name == "get_OffsetToStringData" && args.Length == 0 &&
                         method.ReturnType.MetadataType == MetadataType.Int32)
                     {
-                        result = ManagedVm.StringDataOffset; return true;
+                        result = vm.StringDataOffset; return true;
                     }
                     if (name == "GetObjectValue" && args.Length == 1)
                     {

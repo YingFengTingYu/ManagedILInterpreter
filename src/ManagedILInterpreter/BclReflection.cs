@@ -72,6 +72,7 @@ namespace ManagedILInterpreter
                 ulong => standard.UInt64,
                 nint => standard.IntPtr,
                 nuint => standard.UIntPtr,
+                VmWideNative native => native.Unsigned ? standard.UIntPtr : standard.IntPtr,
                 byte => standard.Byte,
                 sbyte => standard.SByte,
                 short => standard.Int16,
@@ -621,7 +622,7 @@ namespace ManagedILInterpreter
         }
 
         // Preserve the actual declaring type, including the arguments of an inherited generic base.
-        private static MethodReference MemberSite(MethodDefinition definition, TypeReference owner)
+        internal static MethodReference MemberSite(MethodDefinition definition, TypeReference owner)
         {
             if (owner is not GenericInstanceType && !IsFrameworkMetadata(definition.DeclaringType))
             {

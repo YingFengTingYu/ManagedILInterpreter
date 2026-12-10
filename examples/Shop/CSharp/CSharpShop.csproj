@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <PropertyGroup><TargetFramework>$(GuestTargetFramework)</TargetFramework></PropertyGroup>
   <ItemGroup><ProjectReference Include="../Contracts/ShopContracts.csproj" /></ItemGroup>
 </Project>

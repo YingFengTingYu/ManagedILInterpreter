@@ -15,7 +15,8 @@ try
         throw new Exception("Unexpected single-thread scheduling trace");
     const string dll = "SchedulingGuest.dll";
     var bytes = await http.GetByteArrayAsync(dll);
-    using var session = IlSession.Load(dll, new Dictionary<string, byte[]> { [dll] = bytes },
+    using var session = IlSession.Load(new IlSessionOptions { FillRandomBytes = memory => System.Security.Cryptography.RandomNumberGenerator.Fill(memory.Span) },
+        new IlPackage(dll, new Dictionary<string, byte[]> { [dll] = bytes }),
         new IlLimits(1_000_000, TimeSpan.FromSeconds(10)));
     T Call<T>(string name) => (T)session.InvokeStatic("SchedulingGuest.Probe", name, typeof(T), [])!;
     static void Equal(string expected, string actual)
@@ -90,5 +91,5 @@ try
 }
 catch (Exception error)
 {
-    await http.PostAsync("result", new StringContent(error.ToString()));
+    await http.PostAsync("result", new StringContent($"{error}\n{IlSession.GetGuestStackTrace(error)}"));
 }

@@ -18,7 +18,7 @@ public sealed partial class IlSession
         {
             vm = Runtime;
             task = InvokeMember(vm, EntryType(typeName), null, methodName, resultType, parameterTypes, arguments, awaitTask: true);
-            if (ManagedBcl.TryReadBoundaryTask(vm, task, out var result)) return ExportResult(vm, resultType, result);
+            if (vm.TryReadTask(task, out var result)) return ExportResult(vm, resultType, result);
             ready = vm.WhenWorkAvailable();
         }
 
@@ -31,9 +31,9 @@ public sealed partial class IlSession
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (Runtime != vm) throw new InvalidOperationException("The package was replaced during the async call.");
-                if (ManagedBcl.TryReadBoundaryTask(vm, task, out var result)) return ExportResult(vm, resultType, result);
+                if (vm.TryReadTask(task, out var result)) return ExportResult(vm, resultType, result);
                 vm.RunPendingWork(DefaultWorkBatchSize);
-                if (ManagedBcl.TryReadBoundaryTask(vm, task, out result)) return ExportResult(vm, resultType, result);
+                if (vm.TryReadTask(task, out result)) return ExportResult(vm, resultType, result);
                 ready = vm.WhenWorkAvailable();
             }
         }
@@ -50,11 +50,43 @@ public sealed partial class IlSession
 
 internal partial class ManagedVm
 {
+    internal bool TryReadTask(object? task, out object? result)
+    {
+        if (Bindings == null) return ManagedBcl.TryReadBoundaryTask(this, task, out result);
+        if (task is not GuestObject instance) throw new VmFaultException("Expected an interpreted task instance.");
+
+        object? InvokeGetter(GuestObject receiver, string name)
+        {
+            foreach (var (owner, definition) in Ancestors(receiver.Type))
+            {
+                var method = definition.Methods.FirstOrDefault(m => m.Name == name && m.HasThis && !m.HasParameters && !m.HasGenericParameters);
+                if (method == null) continue;
+                var site = new MethodReference(name, method.ReturnType, owner) { HasThis = true };
+                return Call(site, GenericContext.Empty, receiver, [], reflectedDefinition: method);
+            }
+            throw new VmFaultException($"Missing task member '{receiver.Type}::{name}'.");
+        }
+
+        result = null;
+        if (!(bool)InvokeGetter(instance, "get_IsCompleted")!) return false;
+        var awaiter = (GuestObject)InvokeGetter(instance, "GetAwaiter")!;
+        try { result = InvokeGetter(awaiter, "GetResult"); }
+        catch (GuestException error) when (error.Value is GuestObject guest &&
+            ReferenceEquals(guest.Type, Assemblies.CoreType("System.InvalidOperationException")))
+        {
+            // Preserve the public Task entry boundary for this framework exception.
+            var translated = new InvalidOperationException(error.Message);
+            if (IlSession.GetGuestStackTrace(error) is { } trace) IlSession.RecordGuestStackTrace(translated, trace);
+            throw translated;
+        }
+        return true;
+    }
+
     private TaskCompletionSource? workAvailable;
 
     internal Task WhenWorkAvailable()
     {
-        if (continuations.Count != 0) return Task.CompletedTask;
+        if (continuations.Count != 0 || Bindings?.HasTimers == true) return Task.CompletedTask;
         var signal = (workAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
         return hostTasks.Count == 0 ? signal : Task.WhenAny(hostTasks.Select(work => work.Pending).Append(signal));
     }

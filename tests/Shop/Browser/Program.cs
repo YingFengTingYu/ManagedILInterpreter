@@ -28,9 +28,8 @@ public static partial class ShopBrowser
             using var neighbor = Open(neighborArchive, entry);
             string first = Invoke(original, "run", catalog);
             string before = Invoke(neighbor, "run", catalog);
-            original.Dispose();
-            using var replacement = Open(replacementArchive, entry);
-            string third = Invoke(replacement, "run", catalog);
+            string third = (string)original.Replace(ReadPackage(replacementArchive, entry),
+                "Shop.Rules", "Run", typeof(string), [typeof(string)], [catalog])!;
             string after = Invoke(neighbor, "run", catalog);
             return string.Join("\n", first, before, third, after);
         }
@@ -61,6 +60,13 @@ public static partial class ShopBrowser
     {
         if (RuntimeInformation.ProcessArchitecture != Architecture.Wasm || RuntimeFeature.IsDynamicCodeSupported)
             throw new InvalidOperationException("Expected a native WebAssembly host.");
+        return IlSession.Load(new IlSessionOptions { PackageFileSystem = true, SystemInformation = true,
+            FillRandomBytes = bytes => System.Security.Cryptography.RandomNumberGenerator.Fill(bytes.Span) },
+            ReadPackage(archive, entry), new IlLimits(100_000_000, TimeSpan.FromMinutes(10), 512));
+    }
+
+    private static IlPackage ReadPackage(byte[] archive, string entry)
+    {
         using var zip = new ZipArchive(new MemoryStream(archive));
         var files = new Dictionary<string, byte[]>();
         foreach (var file in zip.Entries)
@@ -71,7 +77,6 @@ public static partial class ShopBrowser
             input.CopyTo(output);
             files.Add(file.FullName.Replace('\\', '/'), output.ToArray());
         }
-        return IlSession.Load(new IlSessionOptions { PackageFileSystem = true, SystemInformation = true },
-            new IlPackage(entry, files), new IlLimits(100_000_000, TimeSpan.FromMinutes(3)));
+        return new IlPackage(entry, files);
     }
 }

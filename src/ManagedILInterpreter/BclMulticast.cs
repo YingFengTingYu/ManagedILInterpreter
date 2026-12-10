@@ -9,13 +9,33 @@ namespace ManagedILInterpreter
         // observe those identities through GetInvocationList and when Remove leaves one entry.
         private sealed class BclDelegate : IFrameworkValue
         {
-            private readonly Invocation? single;
-            private readonly BclDelegate[]? leaves;
+            private Invocation? single;
+            private BclDelegate[]? leaves;
             public TypeReference Type { get; }
             public int Count => leaves?.Length ?? 1;
 
             public BclDelegate(TypeReference type, Invocation entry) => (Type, single) = (type, entry);
             public BclDelegate(TypeReference type, BclDelegate[] entries) => (Type, leaves) = (type, entries);
+            internal BclDelegate(TypeReference type) => Type = type;
+            internal void InitializeSingle(BclDelegate bound)
+            {
+                if (single != null || leaves != null || bound.single == null || !Matches(Type, bound.Type))
+                    throw new VmFaultException("Invalid guest delegate initialization.");
+                single = bound.single;
+            }
+            internal void InitializeInvocationList(object?[] entries)
+            {
+                if (single != null || leaves != null || entries.Length < 2)
+                    throw new VmFaultException("Invalid guest multicast delegate initialization.");
+                var values = new BclDelegate[entries.Length];
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    if (entries[i] is not BclDelegate { single: not null } entry || !Matches(Type, entry.Type))
+                        throw new VmFaultException("Invalid guest multicast delegate entry.");
+                    values[i] = entry;
+                }
+                leaves = values;
+            }
             public BclDelegate Leaf(int index) => leaves == null ? this : leaves[index];
             public Invocation CallAt(int index) => Leaf(index).single!;
             public BclDelegate Clone() => (BclDelegate)MemberwiseClone();
@@ -63,6 +83,12 @@ namespace ManagedILInterpreter
                 return hash.ToHashCode();
             }
         }
+
+        internal static object AllocateDelegate(TypeReference type) => new BclDelegate(type);
+        internal static void InitializeDelegate(object target, object?[] invocations) =>
+            ((BclDelegate)target).InitializeInvocationList(invocations);
+        internal static void InitializeSingleDelegate(object target, object bound) =>
+            ((BclDelegate)target).InitializeSingle((BclDelegate)bound);
 
         private static bool SameCall(Invocation left, Invocation right) => ReferenceEquals(left, right) ||
             left.Function != null && right.Function != null && left.Function.Identity == right.Function.Identity &&

@@ -38,6 +38,11 @@ namespace ManagedILInterpreter
         // handling: a caller's filter must run before any finally in the throwing callee.
         [ThreadStatic] private static Frame? active;
 
+        internal static MethodDefinition? CallerMethod(ManagedVm vm, int ancestors) => active?.CallerMethod(vm, ancestors);
+
+        internal static (MethodDefinition Method, int Offset, object? Argument)? CallerSite(ManagedVm vm, int ancestors) =>
+            active?.CallerSite(vm, ancestors);
+
         internal static object? Execute(ManagedVm vm, MethodDefinition method, GenericContext generics,
             object? target, object?[] args, GuestVariableArgument[]? optional = null)
         {
@@ -74,6 +79,13 @@ namespace ManagedILInterpreter
             private bool volatileAccess;
             private List<VmMemoryBlock>? stackBlocks;
             private object? result;
+
+            internal MethodDefinition? CallerMethod(ManagedVm vm, int ancestors) =>
+                Vm != vm ? null : ancestors == 0 ? Method : caller?.CallerMethod(vm, ancestors - 1);
+
+            internal (MethodDefinition Method, int Offset, object? Argument)? CallerSite(ManagedVm vm, int ancestors) =>
+                Vm != vm ? null : ancestors != 0 ? caller?.CallerSite(vm, ancestors - 1) :
+                    (Method, current.Offset, Method.HasParameters ? arguments[Method.HasThis ? 1 : 0] : null);
 
             internal Frame(ManagedVm vm, MethodDefinition method, GenericContext generics, object? target, object?[] args,
                 GuestVariableArgument[]? optional)
@@ -197,8 +209,7 @@ namespace ManagedILInterpreter
                     {
                         foreach (var block in stackBlocks)
                         {
-                            Vm.ReleaseMarshalOwner(block);
-                            block.Release();
+                            Vm.ReleaseStackBlock(block);
                         }
                         stackBlocks = null;
                     }
@@ -459,7 +470,13 @@ namespace ManagedILInterpreter
                             stack.Push(reference.Address); return;
                         }
                     case Code.Ldtoken:
-                        stack.Push(ManagedBcl.MetadataToken(Vm, operand, generics)); return;
+                        stack.Push((Vm.Bindings, operand) switch
+                        {
+                            ({ } runtime, TypeReference token) => runtime.TypeToken(Vm.ResolveType(token, generics)),
+                            ({ } runtime, FieldReference field) => runtime.FieldToken(Vm.ResolveField(field, generics)),
+                            _ => ManagedBcl.MetadataToken(Vm, operand, generics)
+                        });
+                        return;
                     case Code.Arglist:
                         stack.Push(new GuestArgumentHandle(1, variableArguments ?? throw Invalid("arglist requires a variable-argument method")));
                         return;
@@ -473,7 +490,12 @@ namespace ManagedILInterpreter
                         var returnType = runtimeAsync == null ? Method.ReturnType : runtimeAsync.ResultType;
                         if (returnType != null && Vm.ResolveType(returnType, generics).MetadataType != MetadataType.Void)
                         {
-                            result = Vm.ConvertValue(Vm.PublishString(Pop()), returnType, generics);
+                            var returned = Pop();
+                            // Framework helpers may return fresh storage to another helper before its writes finish.
+                            if (returned is string && (!Vm.Assemblies.IsFrameworkImage(Method.Module) ||
+                                caller is { } consumer && !Vm.Assemblies.IsFrameworkImage(consumer.Method.Module)))
+                                returned = Vm.PublishString(returned);
+                            result = Vm.ConvertValue(returned, returnType, generics);
                         }
 
                         if (stack.Count != 0)
@@ -542,6 +564,11 @@ namespace ManagedILInterpreter
                     case Code.Ldind_R8:
                         {
                             var source = Pop();
+                            if (code is Code.Ldind_I1 or Code.Ldind_U1 && source is VmPointer memory && memory.TryReadByte(out var octet))
+                            {
+                                stack.Push(code == Code.Ldind_U1 ? (int)octet : (sbyte)octet);
+                                return;
+                            }
                             // Roslyn probes an inline buffer with ldind.u1/pop to check its byref.
                             // Reading the slot validates the location without exposing a byte of a GC reference.
                             if (code == Code.Ldind_U1 && next?.OpCode.Code == Code.Pop &&
@@ -607,6 +634,10 @@ namespace ManagedILInterpreter
                             if (code == Code.Castclass)
                             {
                                 stack.Push(AsObject(value));
+                            }
+                            else if (Vm.Bindings != null && ManagedVm.NullableElement(closed) is { } element)
+                            {
+                                Load(Vm.ReconstructNullable(value, closed, element), closed);
                             }
                             else
                             {
@@ -702,9 +733,21 @@ namespace ManagedILInterpreter
                 var value = writing ? Pop() : null;
                 var target = isStatic ? null : Pop() ?? throw new NullReferenceException();
                 var owner = Vm.ResolveType(field.DeclaringType, generics);
+                if (owner.IsValueType && target is VmReference reference)
+                    target = reference.ByteView ?? (reference.Value is VmPointer pointed ? pointed : target);
+                if (code is Code.Ldflda or Code.Ldsflda && Vm.RuntimeFieldAddress(field, owner, target) is { } boundAddress)
+                {
+                    stack.Push(boundAddress);
+                    return;
+                }
                 if (target is VmPointer block)
                 {
                     var fieldType = Vm.FieldType(field, generics);
+                    if (code == Code.Ldfld && Vm.TryReadRuntimeField(field, owner, block, out var contents))
+                    {
+                        Load(contents, fieldType);
+                        return;
+                    }
                     var address = Vm.MemoryAddress(block.Add(Vm.MemoryFieldOffset(owner, field.Name)), fieldType);
                     if (writing)
                     {
@@ -813,6 +856,11 @@ namespace ManagedILInterpreter
                 {
                     stack.Push(AsObject(array.GetValue(index)));
                 }
+                else if (code == Code.Ldelem_I && Vm.ArrayElementType(array)?.MetadataType is MetadataType.IntPtr or MetadataType.UIntPtr &&
+                    array.GetValue(index) is VmPointer or VmReference or VmFunction)
+                {
+                    stack.Push(array.GetValue(index));
+                }
                 else
                 {
                     stack.Push(LoadPrimitive(code, array.GetValue(index)));
@@ -842,7 +890,7 @@ namespace ManagedILInterpreter
                 }
             }
 
-            private static object LoadPrimitive(Code code, object? value) => code switch
+            private object LoadPrimitive(Code code, object? value) => code switch
             {
                 // Box each stack type explicitly: the common numeric type of these
                 // switch arms would otherwise widen every indirect load to double.
@@ -852,7 +900,7 @@ namespace ManagedILInterpreter
                 Code.Ldelem_U2 or Code.Ldind_U2 => (object)(int)(ushort)Bits(value),
                 Code.Ldelem_I4 or Code.Ldind_I4 or Code.Ldelem_U4 or Code.Ldind_U4 => (object)(int)Bits(value),
                 Code.Ldelem_I8 or Code.Ldind_I8 => (object)Bits(value),
-                Code.Ldelem_I or Code.Ldind_I => (object)(nint)Bits(value),
+                Code.Ldelem_I or Code.Ldind_I => Vm.NativeInteger(Bits(value), unsigned: false),
                 Code.Ldelem_R4 or Code.Ldind_R4 => (object)(float)Float(value),
                 Code.Ldelem_R8 or Code.Ldind_R8 => (object)Float(value),
                 _ => throw new VmFaultException($"Invalid primitive load '{code}'.")

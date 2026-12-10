@@ -186,7 +186,7 @@ namespace ManagedILInterpreter
                         throw new SerializationException($"Invalid value for NRBF field '{field.Name}'.");
                     }
 
-                    guest.Fields[ManagedVm.StorageField(field)] = value;
+                    guest.Fields[vm.StorageField(field)] = value;
                 }
             }
 

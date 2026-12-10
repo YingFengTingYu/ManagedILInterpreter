@@ -104,10 +104,14 @@ namespace ManagedILInterpreter
                 for (int i = 0; i < maxCallbacks; i++)
                 {
                     if (SettleHostTask()) continue;
-                    if (continuations.First is not { } next) break;
+                    if (continuations.First is not { } next)
+                    {
+                        if (Bindings?.FireNextTimer() == true) continue;
+                        break;
+                    }
                     ExecuteWork(next);
                 }
-                return continuations.Count != 0 || hostTasks.Count != 0;
+                return continuations.Count != 0 || hostTasks.Count != 0 || Bindings?.HasTimers == true;
             }
             catch (Exception error)
             {

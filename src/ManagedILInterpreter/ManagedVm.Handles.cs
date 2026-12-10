@@ -50,6 +50,27 @@ namespace ManagedILInterpreter
                 (backing ?? throw new VmFaultException("Guest pinned memory has been released.")).Add(offset).Access(data, write);
         }
         private readonly HashSet<HandleEntry> handles = [];
+        internal AlignedSlot AllocateRuntimeSlot(object? target, int kind, TypeReference element)
+        {
+            if (handles.Count >= 16384) throw new VmLimitException("Guest GCHandle budget exceeded.");
+            var entry = new HandleEntry(kind) { Target = target };
+            handles.Add(entry);
+            void Verify()
+            {
+                if (!handles.Contains(entry)) throw new VmFaultException("Expired guest GC handle.");
+            }
+            return new AlignedSlot(new VmReference(() => { Verify(); return entry.Target; },
+                value => { Verify(); entry.Target = value; }, element, entry));
+        }
+
+        internal bool FreeRuntimeSlot(object? address)
+        {
+            if (address is not AlignedSlot { Tag: 0, Slot.Owner: HandleEntry entry } || !handles.Remove(entry))
+                throw new VmFaultException("Invalid guest GC handle.");
+            entry.Release();
+            return true;
+        }
+
         private const string HandleType = "System.Runtime.InteropServices.GCHandle";
         internal static bool IsHandleApi(MethodReference method) => method.DeclaringType.FullName == HandleType &&
             method.Name is "Alloc" or "Free" or "get_IsAllocated" or "get_Target" or "set_Target" or

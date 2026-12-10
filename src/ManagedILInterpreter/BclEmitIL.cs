@@ -23,6 +23,8 @@ namespace ManagedILInterpreter
 
         private sealed record EmitLocal(TypeReference Type, EmitIL Owner, VariableDefinition Variable) : IFrameworkValue;
 
+        internal static bool TryEmittedOpcode(ushort value, out OpCode opcode) => EmitOpcodeTable.Values.TryGetValue(value, out opcode);
+
         private static class EmitOpcodeTable
         {
             internal static readonly Dictionary<string, OpCode> Fields = new[]
@@ -75,6 +77,8 @@ namespace ManagedILInterpreter
                 Code.Stelem_Any => "Stelem",
                 _ => op.Code.ToString()
             }, StringComparer.Ordinal);
+            internal static readonly Dictionary<ushort, OpCode> Values =
+                Fields.Values.ToDictionary(opcode => unchecked((ushort)opcode.Value));
         }
 
         private static bool TryGetEmitOpCode(FieldReference field, out object? result)

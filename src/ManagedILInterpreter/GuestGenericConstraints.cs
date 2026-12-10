@@ -12,7 +12,7 @@ namespace ManagedILInterpreter
 
     internal static partial class ManagedBcl
     {
-        private static void ValidateConstraints(ManagedVm vm, IList<GenericParameter> parameters,
+        internal static void ValidateConstraints(ManagedVm vm, IList<GenericParameter> parameters,
             TypeReference[] types, GenericContext bindings)
         {
             for (int i = 0; i < types.Length; i++)

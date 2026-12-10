@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>$(GuestTargetFramework)</TargetFramework>
     <AssemblyName>Consumer</AssemblyName>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../Original/Original.csproj" /></ItemGroup>

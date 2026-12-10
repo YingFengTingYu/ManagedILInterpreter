@@ -38,6 +38,22 @@ namespace ManagedILInterpreter
         private readonly List<Stream> streams = [];
         private readonly Dictionary<Mono.Cecil.ModuleDefinition, (ReadOnlyMemory<byte> Data, string Path)> images = [];
 
+        private readonly HashSet<Mono.Cecil.ModuleDefinition> frameworkModules = [];
+        internal bool UsesFrameworkPack => framework != null;
+        internal bool IsFrameworkImage(Mono.Cecil.ModuleDefinition module) => frameworkModules.Contains(module);
+
+        internal TypeDefinition CoreType(string name) =>
+            LoadFramework(framework!.Find("System.Private.CoreLib")!).MainModule.GetType(name)
+            ?? throw new VmFaultException($"Missing runtime type '{name}'.");
+
+        private AssemblyDefinition LoadFramework(FrameworkPack.Image image)
+        {
+            if (assemblies.TryGetValue(image.Name, out var loaded)) return loaded;
+            string path = "framework/" + image.Name + ".dll";
+            var package = new IlPackage(path, [path], _ => framework!.Bytes(image));
+            return AddPackage(package, false, platformImage: image)!;
+        }
+
         public AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries)
             => Open(package, libraries, null);
 
@@ -49,11 +65,11 @@ namespace ManagedILInterpreter
             }
 
             var entry = AddPackage(package, gameLibrary: false) ?? throw new InvalidDataException("A .NET mod must select an entry DLL.");
-            foreach (var loaded in Loaded)
+            foreach (var loaded in Loaded.ToArray())
             {
                 foreach (var reference in loaded.Modules.SelectMany(module => module.AssemblyReferences))
                 {
-                    if (assemblies.ContainsKey(reference.Name) || (!IsFramework(reference) && !IsHostContract(reference)))
+                    if (framework != null || assemblies.ContainsKey(reference.Name) || (!IsFramework(reference) && !IsHostContract(reference)))
                     {
                         if (report == null)
                         {
@@ -78,7 +94,7 @@ namespace ManagedILInterpreter
 
         }
 
-        private AssemblyDefinition? AddPackage(IlPackage source, bool gameLibrary, IAssemblyResolver? resolver = null)
+        private AssemblyDefinition? AddPackage(IlPackage source, bool gameLibrary, IAssemblyResolver? resolver = null, FrameworkPack.Image? platformImage = null)
         {
             AssemblyDefinition? entry = null;
             var moduleDlls = new HashSet<string>(StringComparer.Ordinal);
@@ -89,10 +105,10 @@ namespace ManagedILInterpreter
                 var data = source.ReadBytes(path);
                 using var pe = new PEReader(OpenImageStream(data));
                 // Verified framework images can supply managed IL as package dependencies.
-                var bundled = !gameLibrary && path != source.EntryPoint ? BundledFrameworkImage(pe, data, path) : null;
+                var bundled = framework == null && !gameLibrary && path != source.EntryPoint ? BundledFrameworkImage(pe, data, path) : null;
                 if (bundled is { Name: var bundledName } && !(bundledFrameworkNames ??= new(StringComparer.OrdinalIgnoreCase)).Add(bundledName))
                     throw new InvalidDataException($"Duplicate bundled framework library '{bundledName}' in '{path}'.");
-                var metadata = ManagedMetadata(pe, path, gameLibrary || bundled != null);
+                var metadata = platformImage == null ? ManagedMetadata(pe, path, gameLibrary || bundled != null) : pe.GetMetadataReader();
                 if (!metadata.IsAssembly)
                 {
                     moduleDlls.Add(path);
@@ -107,7 +123,10 @@ namespace ManagedILInterpreter
                     assembly.Dispose();
                     continue;
                 }
-                if ((gameLibrary ? IsCoreContract(name) : IsReservedName(name) && bundled == null) ||
+                if (platformImage != null && !string.Equals(assembly.Name.FullName, platformImage.Identity, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Wrong BCL identity '{assembly.Name.FullName}', expected '{platformImage.Identity}'.");
+                if (platformImage == null && (framework != null ? framework.Find(name) != null || ReservedHostName(name) :
+                    gameLibrary ? IsCoreContract(name) : IsReservedName(name) && bundled == null) ||
                     !(satellite ? resourceSatellites.TryAdd((source, path), assembly) : assemblies.TryAdd(name, assembly)))
                 {
                     assembly.Dispose();
@@ -117,6 +136,7 @@ namespace ManagedILInterpreter
                 {
                     throw new InvalidDataException("Unexpected identity for FSharp.Core.");
                 }
+                if (platformImage != null) frameworkModules.Add(assembly.MainModule);
                 AddModuleImage(assembly.MainModule, source, data, path);
                 ReadLinkedModules(pe, metadata, assembly, source, path, linkedPaths, resolver);
                 PrepareGlobalReferences(assembly.MainModule, metadata);
@@ -207,7 +227,7 @@ namespace ManagedILInterpreter
         private bool IsCoreContract(string name) => ReservedHostName(name) || CoreContracts.Contains(name);
 
         internal bool HasImage(AssemblyNameReference scope, Mono.Cecil.ModuleDefinition requester) =>
-            ScopeFor(requester).FindBinding(scope.Name) is { } binding && SameAssembly(scope, binding.Assembly.Name);
+            ScopeFor(requester).FindBinding(scope.Name) is { } binding && binding.Scope.AcceptsIdentity(scope, binding.Assembly);
 
         internal bool IsHostContract(AssemblyNameReference name) => hostContract != null && name.Name == hostContract.Name && name.Version == hostContract.Version
             && name.PublicKeyToken is not { Length: > 0 };
@@ -264,7 +284,7 @@ namespace ManagedILInterpreter
             if (ScopeFor(type.Module).FindBinding(scope, type.Module) is { } binding)
             {
                 var (owner, assembly) = binding;
-                if (!SameAssembly(scope, assembly.Name))
+                if (!owner.AcceptsIdentity(scope, assembly))
                 {
                     throw new VmFaultException($"Mismatched reference '{scope.FullName}'.");
                 }
@@ -276,7 +296,7 @@ namespace ManagedILInterpreter
 
                 throw new VmFaultException($"Missing type '{type.FullName}' in '{assembly.Name.FullName}'.");
             }
-            if (!IsHostContract(scope) && !IsFramework(scope))
+            if (framework != null || !IsHostContract(scope) && !IsFramework(scope))
             {
                 if (IsStreamModule(type.Module))
                 {
@@ -317,7 +337,7 @@ namespace ManagedILInterpreter
         private TypeReference CanonicalInScope(TypeReference type)
         {
             if (type is Mono.Cecil.TypeSpecification or TypeDefinition or Mono.Cecil.GenericParameter ||
-                fallback == null && StreamResolver == null && linkedAssemblies.Count == 0 && forwarders.Count == 0 &&
+                framework == null && fallback == null && StreamResolver == null && linkedAssemblies.Count == 0 && forwarders.Count == 0 &&
                 type.Scope?.MetadataScopeType != MetadataScopeType.ModuleReference)
             {
                 return type;
@@ -347,7 +367,7 @@ namespace ManagedILInterpreter
                 return type;
             }
             var (owner, facade) = binding;
-            if ((fallback != null || owner.linkedAssemblies.Contains(facade)) &&
+            if ((framework != null || fallback != null || owner.linkedAssemblies.Contains(facade)) &&
                 owner.types.TryGetValue((facade.Name.Name, type.FullName), out var boundType))
             {
                 Resolve(scope, type.Module?.Assembly);
@@ -380,7 +400,7 @@ namespace ManagedILInterpreter
                 }
                 facade = destination;
             }
-            if (!IsFramework(next) && !IsHostContract(next))
+            if (framework != null || !IsFramework(next) && !IsHostContract(next))
             {
                 throw new VmFaultException($"Missing forwarder destination '{next.FullName}'.");
             }
@@ -411,7 +431,12 @@ namespace ManagedILInterpreter
 
         private (PackageAssemblies Scope, AssemblyDefinition Assembly)? FindBinding(string name) =>
             assemblies.TryGetValue(name, out var assembly) ? (this, assembly) :
-            resolvedStreamNames.TryGetValue(name, out var resolved) ? (ScopeFor(resolved.MainModule), resolved) : fallback?.FindBinding(name);
+            resolvedStreamNames.TryGetValue(name, out var resolved) ? (ScopeFor(resolved.MainModule), resolved) :
+            fallback != null ? fallback.FindBinding(name) : framework?.Find(name) is { } image ? (this, LoadFramework(image)) : null;
+
+        private bool AcceptsIdentity(AssemblyNameReference reference, AssemblyDefinition actual) =>
+            SameAssembly(reference, actual.Name) || IsFrameworkImage(actual.MainModule) &&
+            framework!.Find(actual.Name.Name)!.Accepts(reference);
 
         private (PackageAssemblies Scope, AssemblyDefinition Assembly)? FindBinding(AssemblyNameReference name,
             Mono.Cecil.ModuleDefinition? requester = null)
@@ -425,7 +450,7 @@ namespace ManagedILInterpreter
             {
                 // Loading a local image later can shadow the default image for new requesters.
                 // All TypeRefs in a module that already resolved this AssemblyRef keep its binding.
-                if (requester != null && binding.Scope == fallback && SameAssembly(name, binding.Assembly.Name))
+                if (requester != null && binding.Scope == fallback && binding.Scope.AcceptsIdentity(name, binding.Assembly))
                 {
                     if (!fallbackBindings.TryGetValue(requester, out var bound))
                     {
@@ -443,11 +468,12 @@ namespace ManagedILInterpreter
         private AssemblyDefinition Resolve(AssemblyNameReference name, AssemblyDefinition? requester)
         {
             var scope = ScopeFor(requester?.MainModule);
-            if (scope.FindBinding(name, requester?.MainModule) is { } binding && SameAssembly(name, binding.Assembly.Name))
-                return binding.Assembly;
+            var available = scope.FindBinding(name, requester?.MainModule);
+            if (available is { } binding && binding.Scope.AcceptsIdentity(name, binding.Assembly)) return binding.Assembly;
             return scope.FindResourceSatellite(name.Name, candidate => SameAssembly(name, candidate.Name), requester) ??
                 scope.fallback?.FindResourceSatellite(name.Name, candidate => SameAssembly(name, candidate.Name), requester) ??
-                throw new VmFaultException($"Missing package dependency '{name.FullName}'.");
+                throw new VmFaultException($"Missing package dependency '{name.FullName}'" +
+                    (available is { } mismatch ? $". Available '{mismatch.Assembly.Name.FullName}' has no matching identity mapping." : "."));
         }
 
         public AssemblyDefinition Resolve(AssemblyNameReference name) => Resolve(name, (AssemblyDefinition?)null);
@@ -458,7 +484,10 @@ namespace ManagedILInterpreter
         {
             if (name.Name == null) return null;
             var scope = ScopeFor(requester?.MainModule);
-            if (scope.FindBinding(name.Name) is { } binding && MatchesDisplayName(name, binding.Assembly.Name, allowWeakVersionMismatch))
+            if (scope.FindBinding(name.Name) is { } binding &&
+                (MatchesDisplayName(name, binding.Assembly.Name, allowWeakVersionMismatch) ||
+                 binding.Scope.IsFrameworkImage(binding.Assembly.MainModule) &&
+                 binding.Scope.framework!.Find(name.Name)!.Accepts(name.FullName)))
                 return binding.Assembly;
             return scope.FindResourceSatellite(name.Name, candidate => MatchesDisplayName(name, candidate.Name, allowWeakVersionMismatch), requester) ??
                 scope.fallback?.FindResourceSatellite(name.Name, candidate => MatchesDisplayName(name, candidate.Name, allowWeakVersionMismatch), requester);
@@ -526,6 +555,7 @@ namespace ManagedILInterpreter
             }
 
             assemblies.Clear();
+            frameworkModules.Clear();
             linkedAssemblies.Clear();
             types.Clear();
             forwarders.Clear();
