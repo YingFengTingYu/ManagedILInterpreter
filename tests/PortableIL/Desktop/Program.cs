@@ -7,13 +7,18 @@ var package = new IlPackage("PortableGuest.dll", new Dictionary<string, byte[]>
     ["PortableGuest.dll"] = File.ReadAllBytes(typeof(Rules).Assembly.Location)
 });
 using var vm = IlSession.Load(package, new IlLimits(50_000_000, TimeSpan.FromSeconds(30)));
-Measure(nameof(Rules.Arithmetic), Rules.Arithmetic, 200_000);
-Measure(nameof(Rules.Calls), Rules.Calls, 200_000);
-Measure(nameof(Rules.WideLoop), Rules.WideLoop, 50_000);
-Measure(nameof(Rules.StructLoop), Rules.StructLoop, 10_000);
-Measure(nameof(Rules.StackLoop), Rules.StackLoop, 5_000);
-Measure(nameof(Rules.ScalarLoop), Rules.ScalarLoop, 5_000);
-Measure(nameof(Rules.ListSum), Rules.ListSum, 1_000);
+int passes = args.Contains("--repeat") ? 3 : 1;
+for (int pass = 1; pass <= passes; pass++)
+{
+    if (passes > 1) Console.WriteLine($"Pass {pass}");
+    Measure(nameof(Rules.Arithmetic), Rules.Arithmetic, 200_000);
+    Measure(nameof(Rules.Calls), Rules.Calls, 200_000);
+    Measure(nameof(Rules.WideLoop), Rules.WideLoop, 50_000);
+    Measure(nameof(Rules.StructLoop), Rules.StructLoop, 10_000);
+    Measure(nameof(Rules.StackLoop), Rules.StackLoop, 5_000);
+    Measure(nameof(Rules.ScalarLoop), Rules.ScalarLoop, 5_000);
+    Measure(nameof(Rules.ListSum), Rules.ListSum, 1_000);
+}
 if (!args.Contains("--measure-only")) Checks.Run(vm, package);
 
 void Measure(string name, Func<int, int> direct, int count)

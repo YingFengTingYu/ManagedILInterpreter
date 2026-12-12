@@ -17,6 +17,13 @@ The data printed on the first line identifies the runtime used by the host.
 To check an installation with only the .NET 11 runtime, run the same host
 with the dotnet host's `--roll-forward Major` option.
 
+`WideAwait` keeps an `Int128` and a struct containing another `Int128` live
+across an await. Two methods await the same incomplete task. The host uses
+`InvokeStaticAsync` to process queued work, and the guest checks both results
+against a synchronous await. The .NET 10 guest uses a compiler-generated state
+machine. The .NET 11 guest enables `runtime-async=on` to exercise suspension
+and resumption in the interpreter's own evaluation stack.
+
 ## Portable Int128 addition
 
 `PortableInt128` stores two unsigned 64-bit limbs. It does not implement host

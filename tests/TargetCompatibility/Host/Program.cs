@@ -33,6 +33,8 @@ if (args.Length == 0)
     ("Arithmetic", 8, 26),
     ("Clamp", 20, 10),
     ("WideNumber", 3, 3),
+    ("WideAwait", -113, 3739),
+    ("WideAwait", 87, 2612),
     ("GenericWideCarry", 1, 1),
     ("GenericWideWrap", 0, true),
     ("GenericWideChecked", 1, true),
@@ -105,7 +107,15 @@ foreach (var path in args)
     {
         try
         {
-            var actual = session.InvokeStatic("TargetCompatibility.Probes", method, expected.GetType(), [typeof(int)], input);
+            object actual;
+            if (method == "WideAwait")
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                actual = await session.InvokeStaticAsync("TargetCompatibility.Probes", method, expected.GetType(),
+                    [typeof(int)], [input], timeout.Token);
+            }
+            else
+                actual = session.InvokeStatic("TargetCompatibility.Probes", method, expected.GetType(), [typeof(int)], input);
             if (!Equals(actual, expected))
                 throw new InvalidOperationException($"expected {expected}; got {actual ?? "<null>"}");
             Console.WriteLine($"PASS {path}: {method}");

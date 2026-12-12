@@ -19,6 +19,35 @@ public static class Probes
         return (int)(wide - long.MaxValue);
     }
 
+    private readonly struct Unit(Int128 value)
+    {
+        internal Int128 Raw { get; } = value;
+    }
+
+    private static Int128 Sum(Unit first, Int128 second, int last) => first.Raw + second + last;
+
+    private static async Task<int> AwaitSum(int seed, Task<int> input, bool withStruct)
+    {
+        Int128 n = ((Int128)seed << 68) ^ 19;
+        // Leave each kind of operand on the stack across a runtime await.
+        Int128 result = withStruct ? Sum(new Unit(n), n + seed, await input)
+                                   : n + (n + seed + await input);
+        return unchecked((int)(result ^ (result >> 64)));
+    }
+
+    public static async Task<int> WideAwait(int seed)
+    {
+        var gate = new TaskCompletionSource<int>();
+        var word = AwaitSum(seed, gate.Task, true);
+        var number = AwaitSum(seed, gate.Task, false);
+        if (word.IsCompleted || number.IsCompleted) return -1;
+        gate.SetResult(seed);
+        int result = await word;
+        if (result != await number) return -2;
+        int sync = await AwaitSum(seed, gate.Task, true);
+        return result == sync ? result : -3;
+    }
+
     private static T Add<T>(T left, T right) where T : INumber<T> => unchecked(left + right);
     private static T AddChecked<T>(T left, T right) where T : INumber<T> => checked(left + right);
 
