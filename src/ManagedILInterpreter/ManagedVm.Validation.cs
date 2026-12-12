@@ -224,6 +224,11 @@ namespace ManagedILInterpreter
             var ns = type.Namespace;
             var name = type.FullName;
             var method = site.Name;
+            // Arithmetic on these scalar owners has no host capability. TryInvoke
+            // still requires an exact supported member and framework identity.
+            if (type == site.DeclaringType && ns == "System" && name is ("System.Int128" or "System.UInt128" or
+                "System.Int64" or "System.UInt64" or "System.Math" or "System.MathF" or "System.BitConverter"))
+                return false;
             if (ManagedBcl.IsChannelApi(site) || ManagedBcl.IsChannelEnumerationApi(site)) return false;
             if (ManagedBcl.IsTaskApi(site) || ManagedBcl.IsCancellationApi(site) || ManagedBcl.IsSemaphoreApi(site))
             {
@@ -311,8 +316,8 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            if (site.FullName is "System.Void System.IO.IOException::.ctor(System.String)" or
-                "System.Void System.IO.InvalidDataException::.ctor(System.String)")
+            if (method == ".ctor" && site.FullName is ("System.Void System.IO.IOException::.ctor(System.String)" or
+                "System.Void System.IO.InvalidDataException::.ctor(System.String)"))
             {
                 return false;
             }

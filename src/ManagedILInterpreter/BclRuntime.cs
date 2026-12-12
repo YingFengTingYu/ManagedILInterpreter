@@ -91,10 +91,15 @@ namespace ManagedILInterpreter
                 name is ("get_Count" or "get_Item" or "set_Item" or "Add"))
                 return TryCollections(vm, method, generics, target, args, false, out result);
             if (!construct && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;
-            if (!method.HasThis && !construct && owner is ("System.Math" or "System.MathF"))
+            if (!method.HasThis && !construct && (owner is ("System.Math" or "System.MathF") ||
+                owner == "System.BitConverter" && name is ("DoubleToUInt64Bits" or "DoubleToInt64Bits" or
+                    "SingleToUInt32Bits" or "SingleToInt32Bits")))
             {
                 if (TryGeneratedScalar(vm, method, target, args, construct, out result)) return true;
             }
+            if (method.HasThis && !construct && name == "CompareTo" && owner is ("System.Int128" or "System.UInt128") &&
+                TryWideNumericCall(vm, method, target is VmReference wide ? wide.Value : target, args, out result))
+                return true;
             if (target is BclDelegate callback && name == "Invoke" && method.HasThis && !construct &&
                 owner == OpenName(callback.Type))
             {

@@ -91,7 +91,8 @@ namespace ManagedILInterpreter
         }
 
         public object? Call(MethodReference method, GenericContext generics, object? target, object?[] args,
-            bool virtualCall = false, TypeReference? constrained = null, MethodDefinition? reflectedDefinition = null)
+            bool virtualCall = false, TypeReference? constrained = null, MethodDefinition? reflectedDefinition = null,
+            bool ownsArguments = false)
         {
             if (depth == 0)
             {
@@ -115,7 +116,7 @@ namespace ManagedILInterpreter
                 List<TailCoercion>? coercions = null;
                 while (true)
                 {
-                    var result = DispatchCall(method, generics, target, args, virtualCall, constrained, reflectedDefinition);
+                    var result = DispatchCall(method, generics, target, args, virtualCall, constrained, reflectedDefinition, ownsArguments);
                     if (result is not TailTransfer transfer)
                     {
                         if (coercions != null)
@@ -131,6 +132,7 @@ namespace ManagedILInterpreter
                     transfer.Coercion?.Accumulate(coercions ??= []);
                     (method, generics, target, args, virtualCall, constrained) = transfer;
                     reflectedDefinition = transfer.Definition;
+                    ownsArguments = false;
                 }
             }
             catch (Exception error) when (outermost)
@@ -142,20 +144,20 @@ namespace ManagedILInterpreter
         }
 
         private object? DispatchCall(MethodReference method, GenericContext generics, object? target, object?[] args,
-            bool virtualCall, TypeReference? constrained, MethodDefinition? reflectedDefinition)
+            bool virtualCall, TypeReference? constrained, MethodDefinition? reflectedDefinition, bool ownsArguments)
         {
             Tick();
             if (method is MethodDefinition direct && !virtualCall && constrained == null && reflectedDefinition == null &&
-                directCalls.Contains(direct) && (direct.IsStatic || target is VmReference))
+                directCalls.TryGetValue(direct, out var cache) && (direct.IsStatic || target is VmReference))
             {
                 // Only closed MethodDefs from immutable guest modules are cached.
                 // Preserve argument conversion, type initialization, limits and tail transfers.
-                var converted = Arguments(direct, GenericContext.Empty, args);
+                var converted = Arguments(direct, GenericContext.Empty, args, reuse: ownsArguments);
                 if (!direct.IsStatic && ((VmReference)target!).Value == null)
                     throw new NullReferenceException();
                 if (direct.IsStatic || direct.IsConstructor) Initialize(direct.DeclaringType);
                 else InitializeModule(direct.Module);
-                return ExecuteBody(direct, GenericContext.Empty, target, converted, null);
+                return ExecuteBody(direct, GenericContext.Empty, target, converted, null, cache);
             }
             if (ManagedBcl.IsMalformedInvocationListFactory(method))
             {
@@ -365,7 +367,7 @@ namespace ManagedILInterpreter
 
             if (def.DeclaringType.IsValueType && !def.IsStatic && target is not VmReference)
             {
-                target = new VmReference(() => receiver, v => receiver = v);
+                target = ReceiverSlot(receiver);
             }
             else if (!def.DeclaringType.IsValueType)
             {
@@ -387,20 +389,25 @@ namespace ManagedILInterpreter
                 !def.HasGenericParameters && !def.DeclaringType.HasGenericParameters && !def.DeclaringType.IsExplicitLayout &&
                 (def.IsStatic && def.Name != ".cctor" || def.DeclaringType.IsValueType) &&
                 def.Name is not ("GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers") &&
-                !PackageAssemblies.IsFramework(def.Module.Assembly.Name))
-                directCalls.Add(def);
+                !PackageAssemblies.IsFramework(def.Module.Assembly.Name) && !directCalls.ContainsKey(def))
+                directCalls.Add(def, directCalls.Count < 512 ? IlMachine.FrameCache.Create(def) : null);
             return ExecuteBody(def, frame, target, values, optional);
         }
 
-        private readonly HashSet<MethodDefinition> directCalls = [];
+        // Keep the closure off the common path where a managed address already exists.
+        private static VmReference ReceiverSlot(object? receiver) => new(() => receiver, v => receiver = v);
+
+        private readonly Dictionary<MethodDefinition, IlMachine.FrameCache?> directCalls = [];
 
         private object? ExecuteBody(MethodDefinition def, GenericContext frame, object? target, object?[] values,
-            GuestVariableArgument[]? optional)
+            GuestVariableArgument[]? optional, IlMachine.FrameCache? cache = null)
         {
             if (def.IsStatic && def.ReturnType.MetadataType == MetadataType.Int32 && TryRunInt32(def, values, out var integer))
                 return ConvertValue(integer, def.ReturnType, frame);
-            var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
-            return outcome is TailTransfer ? outcome : ConvertValue(outcome, def.ReturnType, frame);
+            var outcome = IlMachine.Execute(this, def, frame, target, values, optional, cache);
+            // Cached synchronous bodies can only complete via ret, which has
+            // already converted and copied the returned value for the caller.
+            return cache != null || outcome is TailTransfer ? outcome : ConvertValue(outcome, def.ReturnType, frame);
         }
 
         private static bool IsDelegateStub(MethodDefinition method) =>
@@ -462,7 +469,8 @@ namespace ManagedILInterpreter
             return obj;
         }
 
-        private object?[] Arguments(MethodReference method, GenericContext bindings, object?[] args, int? fixedCount = null)
+        private object?[] Arguments(MethodReference method, GenericContext bindings, object?[] args,
+            int? fixedCount = null, bool reuse = false)
         {
             if (method.Parameters.Count != args.Length)
             {
@@ -475,7 +483,7 @@ namespace ManagedILInterpreter
                 return [];
             }
 
-            var result = new object?[count];
+            var result = reuse ? args : new object?[count];
             for (int i = 0; i < count; i++)
             {
                 result[i] = ConvertValue(args[i], method.Parameters[i].ParameterType, bindings);
@@ -484,12 +492,15 @@ namespace ManagedILInterpreter
             return result;
         }
 
-        private GenericContext Bind(MethodReference method, GenericContext caller, TypeReference owner) =>
-            GenericContext.For(owner) with
-            {
-                Methods = method is GenericInstanceMethod closed ?
-                closed.GenericArguments.Select(t => ResolveType(t, caller)).ToArray() : Array.Empty<TypeReference>()
-            };
+        private GenericContext Bind(MethodReference method, GenericContext caller, TypeReference owner)
+        {
+            var context = GenericContext.For(owner);
+            if (method is not GenericInstanceMethod closed) return context;
+            var types = new TypeReference[closed.GenericArguments.Count];
+            for (int i = 0; i < types.Length; i++)
+                types[i] = ResolveType(closed.GenericArguments[i], caller);
+            return context with { Methods = types };
+        }
 
         internal MethodReference CloseForBinding(MethodReference method, GenericContext caller)
         {
@@ -544,11 +555,12 @@ namespace ManagedILInterpreter
         }
 
         internal TypeReference ResultType(MethodReference method, GenericContext caller) =>
-            ResolveType(method.ReturnType, method.DeclaringType is ArrayType ? caller :
-                Bind(method, caller, ResolveType(method.DeclaringType, caller)));
+            ResolveType(method.ReturnType, method.ReturnType is not (TypeSpecification or GenericParameter) ||
+                method.DeclaringType is ArrayType ? caller : Bind(method, caller, ResolveType(method.DeclaringType, caller)));
 
         internal TypeReference FieldType(FieldReference field, GenericContext caller) =>
-            ResolveType(field.FieldType, GenericContext.For(ResolveType(field.DeclaringType, caller)));
+            ResolveType(field.FieldType, field.FieldType is TypeSpecification or GenericParameter
+                ? GenericContext.For(ResolveType(field.DeclaringType, caller)) : caller);
 
         // Only cache successful lookups of immutable MemberRefs. The open declaring type
         // is still substituted on every use, including inherited methods on generic bases.

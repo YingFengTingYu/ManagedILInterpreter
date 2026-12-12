@@ -47,7 +47,10 @@ namespace ManagedILInterpreter
             {
                 throw new TypeLoadException($"Field '{field}' is not aligned for a managed reference.");
             }
-            return field.DeclaringType.Fields.First(f => !f.IsStatic && f.Offset == field.Offset && IsObjectSlot(f.FieldType));
+            foreach (var candidate in field.DeclaringType.Fields)
+                if (!candidate.IsStatic && candidate.Offset == field.Offset && IsObjectSlot(candidate.FieldType))
+                    return candidate;
+            throw new InvalidOperationException("No matching explicit-layout field.");
 
             static bool IsObjectSlot(TypeReference t) => !t.IsValueType && t is not (PointerType or FunctionPointerType or ByReferenceType or GenericParameter);
         }

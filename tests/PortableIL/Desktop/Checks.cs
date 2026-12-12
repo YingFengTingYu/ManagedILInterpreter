@@ -23,6 +23,8 @@ internal static class Checks
         }
         foreach (int selector in new[] { 1, 0, 1, 0 })
         {
+            if (Invoke(vm, nameof(Rules.Reuse), selector) != Rules.Reuse(selector))
+                throw new Exception("Frame reuse, reentry, value copies or exception recovery mismatch");
             if (Invoke(vm, nameof(Rules.ListSpan), selector) != Rules.ListSpan(selector))
                 throw new Exception("List span alias mismatch");
             if (Invoke(vm, nameof(Rules.Dispatch), selector) != Rules.Dispatch(selector))

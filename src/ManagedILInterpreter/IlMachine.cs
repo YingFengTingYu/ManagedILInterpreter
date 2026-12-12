@@ -1,5 +1,9 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+#if MANAGEDIL_PORTABLE_WIDE_STORAGE && !NETSTANDARD2_0
+using Int128 = ManagedILInterpreter.PortableInt128;
+using UInt128 = ManagedILInterpreter.PortableUInt128;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -39,7 +43,7 @@ namespace ManagedILInterpreter
         [ThreadStatic] private static Frame? active;
 
         internal static object? Execute(ManagedVm vm, MethodDefinition method, GenericContext generics,
-            object? target, object?[] args, GuestVariableArgument[]? optional = null)
+            object? target, object?[] args, GuestVariableArgument[]? optional = null, FrameCache? cache = null)
         {
             vm.CheckHostStack();
             if (!method.HasBody)
@@ -47,8 +51,47 @@ namespace ManagedILInterpreter
                 throw new VmFaultException($"No managed method body for '{method.FullName}'.");
             }
 
+            if (cache != null) return cache.Execute(vm, method, target, args);
             var frame = new Frame(vm, method, generics, target, args, optional);
             return ManagedVm.IsRuntimeAsync(method) ? frame.StartRuntimeAsync() : frame.Run();
+        }
+
+        // One idle frame per eligible closed, synchronous MethodDef in this VM.
+        // An executing frame is never available to recursive or reentrant calls.
+        internal sealed class FrameCache
+        {
+            private Frame? idle;
+
+            internal static FrameCache? Create(MethodDefinition method)
+            {
+                var body = method.Body;
+                if (body.HasExceptionHandlers || body.Instructions.Count > 128 || body.MaxStackSize > 32 || body.Variables.Count > 16 ||
+                    method.Parameters.Count > 8 || method.ReturnType.IsByReference)
+                    return null;
+                // Addresses of locals/arguments close over a frame's arrays and can
+                // outlive the call. Keep those frames on the ordinary allocation path.
+                foreach (var instruction in body.Instructions)
+                    if (instruction.OpCode.Code is Code.Ldarga or Code.Ldarga_S or Code.Ldloca or Code.Ldloca_S
+                        or Code.Localloc or Code.Arglist or Code.Jmp or Code.Tail)
+                        return null;
+                return new FrameCache();
+            }
+
+            internal object? Execute(ManagedVm vm, MethodDefinition method, object? target, object?[] args)
+            {
+                var frame = idle;
+                idle = null;
+                if (frame == null)
+                    frame = new Frame(vm, method, GenericContext.Empty, target, args, null);
+                else
+                    frame.Restart(target, args);
+
+                // Exceptions discard the frame with all its unwinding state.
+                var value = frame.Run();
+                frame.ReleaseValues();
+                idle = frame;
+                return value;
+            }
         }
 
         // A boxed scalar is an object reference when the static evaluation-stack type is O.
@@ -67,6 +110,7 @@ namespace ManagedILInterpreter
             private readonly Stack<object?> stack = new();
             private readonly bool filter;
             private readonly bool emitted;
+            private readonly int maxStack;
             private Frame? caller;
             private Instruction? next;
             private Instruction current = null!;
@@ -98,11 +142,35 @@ namespace ManagedILInterpreter
                 }
 
                 var body = method.Body;
+                maxStack = Math.Max(8, body.MaxStackSize);
                 locals = body.HasVariables ? new object?[body.Variables.Count] : [];
+                StartBody(body);
+            }
+
+            internal void Restart(object? target, object?[] args)
+            {
+                if (Method.HasThis) arguments[0] = target;
+                if (args.Length != 0) args.CopyTo(arguments, Method.HasThis ? 1 : 0);
+                StartBody(Method.Body);
+            }
+
+            internal void ReleaseValues()
+            {
+                Array.Clear(arguments, 0, arguments.Length);
+                Array.Clear(locals, 0, locals.Length);
+                result = null;
+                current = null!;
+                finished = false;
+                volatileAccess = false;
+                // A successful ret already checked that the evaluation stack is empty.
+            }
+
+            private void StartBody(MethodBody body)
+            {
                 if (body.HasVariables)
                 {
                     foreach (var local in body.Variables)
-                        locals[local.Index] = vm.Default(local.VariableType, generics);
+                        locals[local.Index] = Vm.Default(local.VariableType, generics);
                 }
 
                 next = body.Instructions.Count == 0 ? null : body.Instructions[0];
@@ -113,6 +181,7 @@ namespace ManagedILInterpreter
                 Vm = owner.Vm;
                 Method = owner.Method;
                 emitted = owner.emitted;
+                maxStack = owner.maxStack;
                 generics = owner.generics;
                 arguments = owner.arguments;
                 variableArguments = owner.variableArguments;
@@ -146,7 +215,7 @@ namespace ManagedILInterpreter
                         current = next ?? throw Invalid("Control flow falls off the end of the method");
                         next = current.Next;
                         Vm.Tick();
-                        if (stack.Count > Math.Max(8, Method.Body.MaxStackSize))
+                        if (stack.Count > maxStack)
                         {
                             throw Invalid("Evaluation stack exceeds the declared maximum");
                         }
@@ -235,6 +304,21 @@ namespace ManagedILInterpreter
 
             private void Load(object? value, TypeReference type)
             {
+                // Closed scalar slots are already in evaluation-stack form. Wide
+                // loads still produce a distinct box for value-copy semantics.
+                if (type.IsValueType && type is not (TypeSpecification or GenericParameter))
+                {
+                    if (value is int or long or float or double)
+                    {
+                        stack.Push(value);
+                        return;
+                    }
+                    if (value is Int128 or UInt128)
+                    {
+                        stack.Push(ManagedBcl.CopyValue(value));
+                        return;
+                    }
+                }
                 type = Vm.ResolveType(type, generics);
                 if (type is FunctionPointerType or PointerType)
                 {
@@ -658,7 +742,7 @@ namespace ManagedILInterpreter
                     AwaitRuntimeCall(method);
                     return;
                 }
-                var args = new object?[method.Parameters.Count];
+                var args = method.Parameters.Count == 0 ? Array.Empty<object?>() : new object?[method.Parameters.Count];
                 for (int i = args.Length - 1; i >= 0; i--)
                 {
                     args[i] = Pop();
@@ -681,7 +765,7 @@ namespace ManagedILInterpreter
                     Transfer(method, generics, target, args, code == Code.Callvirt, constraint);
                     return;
                 }
-                var value = Vm.Call(method, generics, target, args, code == Code.Callvirt, constraint);
+                var value = Vm.Call(method, generics, target, args, code == Code.Callvirt, constraint, ownsArguments: true);
                 var returnType = Vm.ResultType(method, generics);
                 if (returnType.MetadataType != MetadataType.Void)
                 {
@@ -708,9 +792,9 @@ namespace ManagedILInterpreter
                 bool writing = code is Code.Stfld or Code.Stsfld;
                 var value = writing ? Pop() : null;
                 var target = isStatic ? null : Pop() ?? throw new NullReferenceException();
-                var owner = Vm.ResolveType(field.DeclaringType, generics);
                 if (target is VmPointer block)
                 {
+                    var owner = Vm.ResolveType(field.DeclaringType, generics);
                     var fieldType = Vm.FieldType(field, generics);
                     var address = Vm.MemoryAddress(block.Add(Vm.MemoryFieldOffset(owner, field.Name)), fieldType);
                     if (writing)
@@ -734,32 +818,39 @@ namespace ManagedILInterpreter
                 }
                 else if (code is Code.Ldflda or Code.Ldsflda)
                 {
-                    if (!isStatic && Vm.InlineShape(owner) is { } shape && shape.Field?.Name == field.Name &&
-                        ManagedVm.TypeKey(Vm.FieldType(field, generics)) == ManagedVm.TypeKey(shape.Element))
-                    {
-                        var source = target as VmReference ?? Vm.Unbox(target, owner, GenericContext.Empty).Typed(owner);
-                        stack.Push(new VmInlineBuffer(Vm, source, shape).Address(0));
-                        return;
-                    }
-                    if (isStatic && Vm.RvaFieldAddress(owner, field, Method) is { } data)
-                    {
-                        stack.Push(data);
-                        return;
-                    }
-                    var info = Vm.FieldAddressInfo(owner, field, Method);
-                    var parent = target as VmReference ?? ManagedBcl.TupleAddress(target);
-                    stack.Push(new TypedStorageReference(() => Vm.ReadField(field, generics, target), v => Vm.WriteField(field, generics, target, v),
-                        info.Element, target ?? Vm, info.Location,
-                        parent != null && owner.IsValueType
-                            ? () => Vm.AsPointer(parent).Add(Vm.MemoryFieldOffset(owner, field.Name)) : null,
-                        readOnly: info.ReadOnly || target is VmReference { IsReadOnly: true } && owner.IsValueType,
-                        readNullablePayload: ManagedVm.NullableElement(info.Element) != null && ManagedBcl.IsValueTuple(owner)
-                            ? () => ManagedBcl.ReadTupleNullablePayload(target, field.Name) : null));
+                    FieldAddress(field, target, isStatic);
                 }
                 else
                 {
                     Load(Vm.ReadField(field, generics, target), Vm.FieldType(field, generics));
                 }
+            }
+
+            // Only address-taking instructions need a closure over the receiver.
+            private void FieldAddress(FieldReference field, object? target, bool isStatic)
+            {
+                var owner = Vm.ResolveType(field.DeclaringType, generics);
+                if (!isStatic && Vm.InlineShape(owner) is { } shape && shape.Field?.Name == field.Name &&
+                    ManagedVm.TypeKey(Vm.FieldType(field, generics)) == ManagedVm.TypeKey(shape.Element))
+                {
+                    var source = target as VmReference ?? Vm.Unbox(target, owner, GenericContext.Empty).Typed(owner);
+                    stack.Push(new VmInlineBuffer(Vm, source, shape).Address(0));
+                    return;
+                }
+                if (isStatic && Vm.RvaFieldAddress(owner, field, Method) is { } data)
+                {
+                    stack.Push(data);
+                    return;
+                }
+                var info = Vm.FieldAddressInfo(owner, field, Method);
+                var parent = target as VmReference ?? ManagedBcl.TupleAddress(target);
+                stack.Push(new TypedStorageReference(() => Vm.ReadField(field, generics, target), v => Vm.WriteField(field, generics, target, v),
+                    info.Element, target ?? Vm, info.Location,
+                    parent != null && owner.IsValueType
+                        ? () => Vm.AsPointer(parent).Add(Vm.MemoryFieldOffset(owner, field.Name)) : null,
+                    readOnly: info.ReadOnly || target is VmReference { IsReadOnly: true } && owner.IsValueType,
+                    readNullablePayload: ManagedVm.NullableElement(info.Element) != null && ManagedBcl.IsValueTuple(owner)
+                        ? () => ManagedBcl.ReadTupleNullablePayload(target, field.Name) : null));
             }
 
             private Array PopArray() => Pop() switch

@@ -31,6 +31,45 @@ public static class Rules
 
     public static int WideOverflow(int x) => checked((int)((Int128)x + 1));
 
+    // Recursive calls keep both a local and an argument live across the next call.
+    private static long Accumulate(int n, long seed)
+    {
+        if (n == 0) return seed;
+        long prior = seed * 3 + n;
+        return Accumulate(n - 1, prior) + seed + prior;
+    }
+
+    private struct Counter
+    {
+        internal Int128 Value;
+        internal Counter(int value) => Value = value;
+        internal void Bump() => Value += 1;
+    }
+
+    private static Counter CopyAndBump(Counter item)
+    {
+        item.Bump();
+        return item;
+    }
+
+    private static long Divide(long value, int divisor) => value / divisor;
+
+    public static int Reuse(int seed)
+    {
+        var original = new Counter(seed);
+        var first = CopyAndBump(original);
+        var second = CopyAndBump(first);
+        object left = first.Value;
+        object right = first.Value;
+        if (ReferenceEquals(left, right) || original.Value != seed ||
+            first.Value != (Int128)seed + 1 || second.Value != (Int128)seed + 2)
+            return -1;
+        long sum = Divide(Accumulate(4, seed), 3);
+        try { sum += Divide(seed, 0); }
+        catch (DivideByZeroException) { sum += Divide(Accumulate(3, seed + 1L), 2); }
+        return (int)sum;
+    }
+
     public static int Arithmetic(int count)
     {
         int value = 17;
