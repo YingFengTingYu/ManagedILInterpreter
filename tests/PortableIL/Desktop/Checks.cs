@@ -16,11 +16,34 @@ internal static class Checks
             {
                 if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
                     Invoke(vm, nameof(Rules.Wide), a, b) != Rules.Wide(a, b) ||
+                    Invoke(vm, nameof(Rules.WideMix), a, b) != Rules.WideMix(a, b) ||
                     Invoke(vm, nameof(Rules.Mix), a, b) != Rules.Mix(a, b) ||
                     Invoke(vm, nameof(Rules.Nested), a, b) != Rules.Nested(a, b))
                     throw new Exception($"Integer parity failed at {a}, {b}");
             }
         }
+        foreach (int input in new[] { 3, 5, int.MaxValue, int.MinValue, 9 })
+            if (Invoke(vm, nameof(Rules.WideCatch), input) != Rules.WideCatch(input))
+                throw new Exception("Checked conversion or exception propagation mismatch");
+
+        using var numeric = IlSession.Load(package, new IlLimits(128, TimeSpan.FromSeconds(10)));
+        int cold = Invoke(numeric, nameof(Rules.WideLoop), 1);
+        var cost = numeric.LastInstructionCount;
+        for (int i = 0; i < 3; i++)
+            if (Invoke(numeric, nameof(Rules.WideLoop), 1) != cold ||
+                cold != Rules.WideLoop(1) || numeric.LastInstructionCount != cost)
+                throw new Exception("Numeric call count changed after warmup");
+        var stopped = ExpectFailure(() => Invoke(numeric, nameof(Rules.WideLoop), 100), "instructions");
+        var trace = IlSession.GetGuestStackTrace(stopped) ?? "";
+        if (numeric.LastInstructionCount != 129 || !trace.Contains(".Spin ") || !trace.Contains(".Twice ") ||
+            !trace.Contains(".WideLoop ") || Invoke(numeric, nameof(Rules.WideLoop), 1) != cold)
+            throw new Exception("Numeric budget, trace or recovery mismatch " + trace);
+
+        using var nearDepth = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 3));
+        for (int i = 0; i < 3; i++)
+            if (Invoke(nearDepth, nameof(Rules.WideLoop), 0) != Rules.WideLoop(0))
+                throw new Exception("Unexpected numeric fallback");
+        ExpectFailure(() => Invoke(nearDepth, nameof(Rules.WideLoop), 1), "depth");
         foreach (int selector in new[] { 1, 0, 1, 0 })
         {
             if (Invoke(vm, nameof(Rules.Reuse), selector) != Rules.Reuse(selector))

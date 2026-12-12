@@ -31,6 +31,52 @@ public static class Rules
 
     public static int WideOverflow(int x) => checked((int)((Int128)x + 1));
 
+    private static class Numeric
+    {
+        internal static Int128 Threshold;
+
+        private static bool Less(Int128 value) => value < Threshold;
+        private static Int128 Select(Int128 value, bool negate) => negate ? -value : value;
+
+        internal static Int128 Mix(Int128 signed, UInt128 unsigned, int shift)
+        {
+            UInt128 product = unchecked((unsigned + (byte)1) * (UInt128)signed);
+            var high = (Int128)((product << shift) >> (shift - 1));
+            Int128 result = Select(high, Less(signed));
+            return (result ^ signed) & (Int128)(UInt128)(ulong)unsigned;
+        }
+
+        internal static Int128 Spin(Int128 value, int count)
+        {
+            while (count != 0)
+            {
+                value = unchecked((value + value) ^ (Int128)count);
+                count--;
+            }
+            return value;
+        }
+
+        internal static Int128 Twice(Int128 value, int count) => Spin(value, count) + value;
+        internal static Int128 Checked(Int128 value) => checked((int)value);
+        internal static Int128 CheckedCaller(Int128 value) => Checked(value + value);
+    }
+
+    public static int WideMix(int x, int shift)
+    {
+        Numeric.Threshold = shift;
+        UInt128 mask = unchecked((UInt128)((Int128)x - shift));
+        var result = Numeric.Mix(x, mask, shift);
+        return unchecked((int)result ^ (int)(result >> 64));
+    }
+
+    public static int WideLoop(int count) => unchecked((int)Numeric.Twice(1, count));
+
+    public static int WideCatch(int value)
+    {
+        try { return (int)Numeric.CheckedCaller(value); }
+        catch (OverflowException) { return -7; }
+    }
+
     // Recursive calls keep both a local and an argument live across the next call.
     private static long Accumulate(int n, long seed)
     {

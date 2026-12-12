@@ -390,7 +390,7 @@ namespace ManagedILInterpreter
                 (def.IsStatic && def.Name != ".cctor" || def.DeclaringType.IsValueType) &&
                 def.Name is not ("GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers") &&
                 !PackageAssemblies.IsFramework(def.Module.Assembly.Name) && !directCalls.ContainsKey(def))
-                directCalls.Add(def, directCalls.Count < 512 ? IlMachine.FrameCache.Create(def) : null);
+                directCalls.Add(def, directCalls.Count < 512 ? IlMachine.FrameCache.Create(this, def) : null);
             return ExecuteBody(def, frame, target, values, optional);
         }
 

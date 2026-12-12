@@ -58,11 +58,12 @@ namespace ManagedILInterpreter
 
         // One idle frame per eligible closed, synchronous MethodDef in this VM.
         // An executing frame is never available to recursive or reentrant calls.
-        internal sealed class FrameCache
+        internal sealed class FrameCache(WidePlan? wide)
         {
             private Frame? idle;
+            internal bool HasIdleWideFrame => wide != null && idle != null;
 
-            internal static FrameCache? Create(MethodDefinition method)
+            internal static FrameCache? Create(ManagedVm vm, MethodDefinition method)
             {
                 var body = method.Body;
                 if (body.HasExceptionHandlers || body.Instructions.Count > 128 || body.MaxStackSize > 32 || body.Variables.Count > 16 ||
@@ -74,23 +75,33 @@ namespace ManagedILInterpreter
                     if (instruction.OpCode.Code is Code.Ldarga or Code.Ldarga_S or Code.Ldloca or Code.Ldloca_S
                         or Code.Localloc or Code.Arglist or Code.Jmp or Code.Tail)
                         return null;
-                return new FrameCache();
+                return new FrameCache(WidePlan.Create(vm, method));
             }
 
             internal object? Execute(ManagedVm vm, MethodDefinition method, object? target, object?[] args)
             {
                 var frame = idle;
                 idle = null;
+                var plan = vm.CanEnterWideCall ? wide : null;
                 if (frame == null)
                     frame = new Frame(vm, method, GenericContext.Empty, target, args, null);
                 else
-                    frame.Restart(target, args);
+                    frame.Restart(target, args, plan != null);
 
                 // Exceptions discard the frame with all its unwinding state.
-                var value = frame.Run();
+                var value = frame.Run(wide: plan);
                 frame.ReleaseValues();
                 idle = frame;
                 return value;
+            }
+
+            internal void ExecuteWide(WideValue[] caller, int slot)
+            {
+                var frame = idle!;
+                idle = null;
+                frame.Run(wide: wide, numericCaller: caller, slot: slot);
+                frame.ReleaseValues();
+                idle = frame;
             }
         }
 
@@ -147,11 +158,11 @@ namespace ManagedILInterpreter
                 StartBody(body);
             }
 
-            internal void Restart(object? target, object?[] args)
+            internal void Restart(object? target, object?[] args, bool numeric)
             {
                 if (Method.HasThis) arguments[0] = target;
                 if (args.Length != 0) args.CopyTo(arguments, Method.HasThis ? 1 : 0);
-                StartBody(Method.Body);
+                if (!numeric) StartBody(Method.Body);
             }
 
             internal void ReleaseValues()
@@ -191,12 +202,23 @@ namespace ManagedILInterpreter
                 stack.Push(thrown);
             }
 
-            internal object? Run(ManagedBcl.RuntimeAwait? resumedAwait = null)
+            private WideValue[]? wideSlots;
+
+            internal object? Run(ManagedBcl.RuntimeAwait? resumedAwait = null, WidePlan? wide = null,
+                WideValue[]? numericCaller = null, int slot = 0)
             {
                 caller = active;
                 active = this;
                 try
                 {
+                    if (wide != null)
+                    {
+                        try { return wide.Run(Vm, arguments, ref wideSlots, ref current, numericCaller, slot); }
+                        catch (Exception error) when (Catchable(error))
+                        {
+                            BeginException(error as Propagation ?? Search(error));
+                        }
+                    }
                     if (resumedAwait != null)
                     {
                         try { ReadAwaitResult(resumedAwait); }

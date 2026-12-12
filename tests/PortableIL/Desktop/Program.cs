@@ -9,6 +9,7 @@ var package = new IlPackage("PortableGuest.dll", new Dictionary<string, byte[]>
 using var vm = IlSession.Load(package, new IlLimits(50_000_000, TimeSpan.FromSeconds(30)));
 Measure(nameof(Rules.Arithmetic), Rules.Arithmetic, 200_000);
 Measure(nameof(Rules.Calls), Rules.Calls, 200_000);
+Measure(nameof(Rules.WideLoop), Rules.WideLoop, 50_000);
 Measure(nameof(Rules.ListSum), Rules.ListSum, 1_000);
 if (!args.Contains("--measure-only")) Checks.Run(vm, package);
 
