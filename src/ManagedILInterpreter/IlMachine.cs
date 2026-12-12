@@ -206,6 +206,7 @@ namespace ManagedILInterpreter
             private Instruction current = null!;
             private bool finished;
             private bool volatileAccess;
+            private bool stackReturn;
             private List<VmMemoryBlock>? stackBlocks;
             private object? result;
 
@@ -246,14 +247,23 @@ namespace ManagedILInterpreter
 
             internal void RestartFromStack(Stack<object?> source, WideKind[] kinds, bool numeric)
             {
+                stackReturn = true;
                 // Preserve IL pop order, then convert parameters left to right.
                 // WidePlan immediately transfers exact arguments into value slots.
                 for (int i = arguments.Length - 1; i >= 0; i--)
-                    arguments[i] = Unwrap(Vm.PublishedString(source.Pop()));
+                {
+                    var value = source.Pop();
+                    arguments[i] = value is GuestObject.ScalarValue ? value : Unwrap(Vm.PublishedString(value));
+                }
                 for (int i = 0; i < arguments.Length; i++)
                 {
                     var item = arguments[i];
                     var type = Method.Parameters[i].ParameterType;
+                    if (item is GuestObject.ScalarValue snapshot)
+                    {
+                        if (snapshot.Field.DeclaringType == type) continue;
+                        item = new GuestObject(snapshot);
+                    }
                     if (kinds[i] != WideKind.None && WideValue.TryRead(item, kinds[i], out var word))
                         arguments[i] = numeric ? item : word.Box(kinds[i]);
                     else if (item is GuestObject { IsStruct: true } value && value.Type == type)
@@ -271,6 +281,7 @@ namespace ManagedILInterpreter
                 result = null;
                 current = null!;
                 finished = false;
+                stackReturn = false;
                 volatileAccess = false;
                 // A successful ret already checked that the evaluation stack is empty.
             }
@@ -405,7 +416,11 @@ namespace ManagedILInterpreter
             private VmFaultException Invalid(string message) =>
                 new($"{message} in '{Method.FullName}' at IL_{current?.Offset ?? 0:X4}.");
 
-            private object? PopRaw() => stack.TryPop(out var value) ? Vm.PublishedString(value) : throw Invalid("Empty evaluation stack");
+            // Immutable snapshots may move between IL slots. Every general IL
+            // consumer gets its own mutable object, including box and unbox.
+            private object? PopRaw() => stack.TryPop(out var value)
+                ? value is GuestObject.ScalarValue snapshot ? new GuestObject(snapshot) : Vm.PublishedString(value)
+                : throw Invalid("Empty evaluation stack");
             private object? Pop() => Unwrap(PopRaw());
             private static object? Unwrap(object? value) => value is BoxReference box ? box.Value : value;
             private static object? AsObject(object? value) => value is ValueType or GuestEnum or GuestObject { IsStruct: true } ||
@@ -429,6 +444,16 @@ namespace ManagedILInterpreter
                 // loads still produce a distinct box for value-copy semantics.
                 if (type.IsValueType && type is not (TypeSpecification or GenericParameter))
                 {
+                    if (value is GuestObject.ScalarValue)
+                    {
+                        stack.Push(value);
+                        return;
+                    }
+                    if (value is GuestObject { IsStruct: true } item && item.Type == type && item.Snapshot is { } snapshot)
+                    {
+                        stack.Push(snapshot);
+                        return;
+                    }
                     if (value is int or long or float or double)
                     {
                         stack.Push(value);
@@ -499,7 +524,18 @@ namespace ManagedILInterpreter
             private void LoadArg(int index) => Load(arguments[index], ArgType(index));
             private void LoadLocal(int index) => Load(locals[index], Method.Body.Variables[index].VariableType);
             private void StoreLocal(int index) =>
-                locals[index] = Vm.ConvertValue(Pop(), Method.Body.Variables[index].VariableType, generics);
+                locals[index] = PopForStorage(Method.Body.Variables[index].VariableType);
+
+            private object? PopForStorage(TypeReference type)
+            {
+                if (stack.TryPeek(out var top) && top is GuestObject.ScalarValue snapshot &&
+                    snapshot.Field.DeclaringType == type)
+                {
+                    stack.Pop();
+                    return new GuestObject(snapshot);
+                }
+                return Vm.ConvertValue(Pop(), type, generics);
+            }
 
             private object SlotAddressOrRead(object?[] storage, int index, TypeReference type)
             {
@@ -538,6 +574,12 @@ namespace ManagedILInterpreter
                     next = next.Next;
                     return value!;
                 }
+                // A real managed address can expose adjacent slots via a pointer.
+                // Materialize the whole argument array before publishing it.
+                if (stackReturn && storage == arguments)
+                    for (int i = 0; i < arguments.Length; i++)
+                        if (arguments[i] is GuestObject.ScalarValue snapshot)
+                            arguments[i] = new GuestObject(snapshot);
                 if (Reusable && next?.Operand is MethodDefinition getter && Vm.IsDirectFieldRead(getter))
                 {
                     addresses ??= new VmReference?[arguments.Length + locals.Length];
@@ -595,7 +637,7 @@ namespace ManagedILInterpreter
                             throw Invalid("Cannot duplicate an empty stack");
                         }
 
-                        stack.Push(Vm.Copy(top)); return;
+                        stack.Push(top is GuestObject.ScalarValue ? top : Vm.Copy(top)); return;
                     case Code.Pop: Pop(); return;
                     case Code.Ldarg_0:
                     case Code.Ldarg_1:
@@ -607,7 +649,7 @@ namespace ManagedILInterpreter
                     case Code.Starg_S:
                         {
                             int index = ArgumentIndex(instruction);
-                            arguments[index] = Vm.ConvertValue(Pop(), ArgType(index), generics);
+                            arguments[index] = PopForStorage(ArgType(index));
                             return;
                         }
                     case Code.Ldarga:
@@ -731,7 +773,13 @@ namespace ManagedILInterpreter
                         var returnType = runtimeAsync == null ? Method.ReturnType : runtimeAsync.ResultType;
                         if (returnType != null && Vm.ResolveType(returnType, generics).MetadataType != MetadataType.Void)
                         {
-                            result = Vm.ConvertValue(Vm.PublishString(Pop()), returnType, generics);
+                            if (stack.TryPeek(out var returned) && returned is GuestObject.ScalarValue snapshot &&
+                                snapshot.Field.DeclaringType == returnType)
+                            {
+                                stack.Pop();
+                                result = stackReturn ? snapshot : new GuestObject(snapshot);
+                            }
+                            else result = Vm.ConvertValue(Vm.PublishString(Pop()), returnType, generics);
                         }
 
                         if (stack.Count != 0)
@@ -927,7 +975,8 @@ namespace ManagedILInterpreter
                     method is MethodDefinition { IsStatic: true } callee &&
                     Vm.TryStackCall(callee, stack, out var returned))
                 {
-                    LoadResult(method, returned, directCall: true);
+                    if (returned is GuestObject.ScalarValue) stack.Push(returned);
+                    else LoadResult(method, returned, directCall: true);
                     return;
                 }
                 var args = method.Parameters.Count == 0 ? Array.Empty<object?>() : new object?[method.Parameters.Count];

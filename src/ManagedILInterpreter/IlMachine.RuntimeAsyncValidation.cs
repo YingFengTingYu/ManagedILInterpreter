@@ -76,8 +76,14 @@ namespace ManagedILInterpreter
                 foreach (var item in stack)
                 {
                     var value = Unwrap(item);
-                    var type = value is GuestObject { IsStruct: true } structure && ManagedBcl.IsRuntimeAsyncByRefLike(Vm, structure.Type)
-                        ? structure.Type : ManagedBcl.RuntimeAsyncSpanType(value);
+                    var structureType = value switch
+                    {
+                        GuestObject { IsStruct: true } structure => structure.Type,
+                        GuestObject.ScalarValue snapshot => snapshot.Field.DeclaringType,
+                        _ => null
+                    };
+                    var type = structureType != null && ManagedBcl.IsRuntimeAsyncByRefLike(Vm, structureType)
+                        ? structureType : ManagedBcl.RuntimeAsyncSpanType(value);
                     // Addresses of the frame's own slots can be computed again on resumption.
                     if (type != null || value is VmTypedReference || value is VmReference reference &&
                         !ReferenceEquals(reference.Owner, locals) && !ReferenceEquals(reference.Owner, arguments))

@@ -89,17 +89,19 @@ namespace ManagedILInterpreter
         private object? firstValue;
         // A box exposed to the guest can be mutated by unbox. Only share this
         // private immutable value, and materialize a fresh box at each exit.
-        private sealed class ScalarValue(WideKind kind, WideValue word)
+        internal sealed class ScalarValue(FieldDefinition definition, WideKind kind, WideValue word)
         {
+            internal FieldDefinition Field => definition;
             internal WideValue Word => word;
             internal object Box() => word.Box(kind);
         }
-        internal GuestObject(FieldDefinition field, WideKind kind, WideValue word)
-            : this(field.DeclaringType, true)
+        internal GuestObject(ScalarValue snapshot) : this(snapshot.Field.DeclaringType, true)
         {
-            fieldStorage = field;
-            firstValue = new ScalarValue(kind, word);
+            fieldStorage = snapshot.Field;
+            firstValue = snapshot;
         }
+        internal ScalarValue? Snapshot => extra == null && firstValue is ScalarValue value &&
+            ReferenceEquals(fieldStorage, value.Field) ? value : null;
         private object? ReadSingle() => firstValue is ScalarValue scalar ? scalar.Box() : firstValue;
         internal bool TryReadScalar(FieldDefinition field, WideKind kind, out WideValue word)
         {

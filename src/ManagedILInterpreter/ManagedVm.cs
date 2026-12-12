@@ -446,11 +446,13 @@ namespace ManagedILInterpreter
             {
                 if (!WideValue.TryRead(input, cache.ScalarKind, out word)) return false;
             }
+            else if (input is GuestObject.ScalarValue snapshot && snapshot.Field == field)
+                word = snapshot.Word;
             else if (input is not GuestObject { IsStruct: true } item || item.Type != method.DeclaringType ||
                 !item.TryReadScalar(field, cache.ScalarKind, out word)) return false;
 
             instructions += cost;
-            result = construct ? new GuestObject(field, cache.ScalarKind, word) : word.Box(cache.ScalarKind);
+            result = construct ? new GuestObject.ScalarValue(field, cache.ScalarKind, word) : word.Box(cache.ScalarKind);
             return true;
         }
 
