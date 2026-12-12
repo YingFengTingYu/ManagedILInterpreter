@@ -43,27 +43,61 @@ namespace ManagedILInterpreter
 
     internal class GuestObject(TypeReference type, bool isStruct)
     {
-        public GuestExceptionState? ExceptionState { get; set; }
+        // Most guest values only need a type and a field. Keep exceptional,
+        // framework-backed and explicitly laid out storage off that hot path.
+        private sealed class Extra
+        {
+            internal GuestExceptionState? Exception;
+            internal int HResult;
+            internal object? FrameworkBase;
+            internal byte[]? Bytes;
+            internal Array? Inline;
+        }
+        private Extra? extra;
+        private Extra Data => extra ??= new();
+        public GuestExceptionState? ExceptionState
+        {
+            get => extra?.Exception;
+            set { if (value != null || extra != null) Data.Exception = value; }
+        }
         internal string BaseExceptionMessage => ExceptionState?.Message ?? $"Exception of type '{Type.FullName.Replace('/', '+')}' was thrown.";
-        internal int ExceptionHResult { get; set; }
+        internal int ExceptionHResult
+        {
+            get => extra?.HResult ?? 0;
+            set { if (value != 0 || extra != null) Data.HResult = value; }
+        }
         public TypeReference Type { get; } = type;
         public bool IsStruct { get; } = isStruct;
-        internal object? FrameworkBase { get; set; }
-        public byte[]? Bytes { get; set; }
-        internal Array? InlineElements { get; set; }
+        internal object? FrameworkBase
+        {
+            get => extra?.FrameworkBase;
+            set { if (value != null || extra != null) Data.FrameworkBase = value; }
+        }
+        public byte[]? Bytes
+        {
+            get => extra?.Bytes;
+            set { if (value != null || extra != null) Data.Bytes = value; }
+        }
+        internal Array? InlineElements
+        {
+            get => extra?.Inline;
+            set { if (value != null || extra != null) Data.Inline = value; }
+        }
         // A small value type is copied frequently. Keep the first write inline until
         // a second field or an API requiring the complete map is used.
-        private Dictionary<FieldDefinition, object?>? fields;
-        private FieldDefinition? first;
+        private object? fieldStorage; // null, the first FieldDefinition, or a full field map
         private object? firstValue;
+        internal bool HasSingleScalar => extra == null && fieldStorage is FieldDefinition &&
+            firstValue is int or long or float or double or Int128 or UInt128;
+
         public Dictionary<FieldDefinition, object?> Fields
         {
             get
             {
-                if (fields != null) return fields;
-                fields = [];
-                if (first != null) fields.Add(first, firstValue);
-                first = null;
+                if (fieldStorage is Dictionary<FieldDefinition, object?> map) return map;
+                var fields = new Dictionary<FieldDefinition, object?>();
+                if (fieldStorage is FieldDefinition first) fields.Add(first, firstValue);
+                fieldStorage = fields;
                 firstValue = null;
                 return fields;
             }
@@ -72,14 +106,14 @@ namespace ManagedILInterpreter
         internal bool TryReadSingle(FieldDefinition field, out object? value)
         {
             value = firstValue;
-            return field == first;
+            return ReferenceEquals(field, fieldStorage);
         }
 
         internal void WriteStructField(FieldDefinition field, object? value)
         {
-            if (fields == null && (first == null || first == field))
+            if (fieldStorage == null || ReferenceEquals(fieldStorage, field))
             {
-                first = field;
+                fieldStorage = field;
                 firstValue = value;
             }
             else Fields[field] = value;
@@ -87,8 +121,8 @@ namespace ManagedILInterpreter
 
         internal bool TryCopySingle(ManagedVm vm, GuestObject destination)
         {
-            if (fields != null || Bytes != null || InlineElements != null) return false;
-            if (first != null)
+            if (fieldStorage is Dictionary<FieldDefinition, object?> || Bytes != null || InlineElements != null) return false;
+            if (fieldStorage is FieldDefinition first)
             {
                 var type = vm.ResolveType(first.FieldType, GenericContext.For(Type));
                 destination.WriteStructField(first, type.IsValueType ? vm.Copy(firstValue) : firstValue);

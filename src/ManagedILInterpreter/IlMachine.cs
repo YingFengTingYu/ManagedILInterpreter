@@ -62,6 +62,7 @@ namespace ManagedILInterpreter
         {
             private Frame? idle;
             internal bool HasIdleWideFrame => wide != null && idle != null;
+            internal bool ReadsFieldOnly { get; private init; }
 
             internal static FrameCache? Create(ManagedVm vm, MethodDefinition method)
             {
@@ -69,13 +70,26 @@ namespace ManagedILInterpreter
                 if (body.HasExceptionHandlers || body.Instructions.Count > 128 || body.MaxStackSize > 32 || body.Variables.Count > 16 ||
                     method.Parameters.Count > 8 || method.ReturnType.IsByReference)
                     return null;
-                // Addresses of locals/arguments close over a frame's arrays and can
-                // outlive the call. Keep those frames on the ordinary allocation path.
                 foreach (var instruction in body.Instructions)
-                    if (instruction.OpCode.Code is Code.Ldarga or Code.Ldarga_S or Code.Ldloca or Code.Ldloca_S
-                        or Code.Localloc or Code.Arglist or Code.Jmp or Code.Tail)
+                {
+                    if (instruction.OpCode.Code is Code.Localloc or Code.Arglist or Code.Jmp or Code.Tail)
                         return null;
-                return new FrameCache(WidePlan.Create(vm, method));
+                    // Only consider addresses immediately consumed by a direct call.
+                    // At execution time we also require a verified, non-escaping getter.
+                    if (instruction.OpCode.Code is (Code.Ldarga or Code.Ldarga_S or Code.Ldloca or Code.Ldloca_S) &&
+                        instruction.Next is not { OpCode.Code: Code.Call, Operand: MethodDefinition { HasThis: true, Parameters.Count: 0 } })
+                        return null;
+                }
+                return new FrameCache(WidePlan.Create(vm, method))
+                {
+                    ReadsFieldOnly = !method.IsStatic && method.DeclaringType.IsValueType &&
+                        method.Parameters.Count == 0 && method.ReturnType.IsValueType &&
+                        body.Instructions is [
+                            { OpCode.Code: Code.Ldarg_0 },
+                            { OpCode.Code: Code.Ldfld, Operand: FieldDefinition { IsStatic: false } field },
+                            { OpCode.Code: Code.Ret }] && field.DeclaringType == method.DeclaringType &&
+                        field.FieldType == method.ReturnType
+                };
             }
 
             internal object? Execute(ManagedVm vm, MethodDefinition method, object? target, object?[] args)
@@ -84,12 +98,13 @@ namespace ManagedILInterpreter
                 idle = null;
                 var plan = vm.CanEnterWideCall ? wide : null;
                 if (frame == null)
-                    frame = new Frame(vm, method, GenericContext.Empty, target, args, null);
+                    frame = new Frame(vm, method, GenericContext.Empty, target, args, null) { Reusable = true };
                 else
                     frame.Restart(target, args, plan != null);
 
                 // Exceptions discard the frame with all its unwinding state.
                 var value = frame.Run(wide: plan);
+                if (!frame.Reusable) return value;
                 frame.ReleaseValues();
                 idle = frame;
                 return value;
@@ -118,6 +133,8 @@ namespace ManagedILInterpreter
             private readonly object?[] arguments;
             private readonly GuestArgumentList? variableArguments;
             private readonly object?[] locals;
+            internal bool Reusable;
+            private VmReference?[]? addresses;
             private readonly Stack<object?> stack = new();
             private readonly bool filter;
             private readonly bool emitted;
@@ -402,6 +419,23 @@ namespace ManagedILInterpreter
             private void StoreLocal(int index) =>
                 locals[index] = Vm.ConvertValue(Pop(), Method.Body.Variables[index].VariableType, generics);
 
+            private VmReference SlotAddress(object?[] storage, int index, TypeReference type)
+            {
+                if (Reusable && next?.Operand is MethodDefinition getter && Vm.IsDirectFieldRead(getter))
+                {
+                    addresses ??= new VmReference?[arguments.Length + locals.Length];
+                    int slot = storage == arguments ? index : arguments.Length + index;
+                    return addresses[slot] ??= CreateAddress(storage, index, type);
+                }
+                // The address can outlive this call. Do not clear or reuse its storage.
+                Reusable = false;
+                return CreateAddress(storage, index, type);
+            }
+
+            private VmReference CreateAddress(object?[] storage, int index, TypeReference type) =>
+                new TypedStorageReference(() => storage[index], v => storage[index] = Vm.ConvertValue(v, type, generics),
+                    Vm.ResolveType(type, generics), storage, index);
+
             private void Step(Instruction instruction)
             {
                 var code = instruction.OpCode.Code;
@@ -463,8 +497,7 @@ namespace ManagedILInterpreter
                     case Code.Ldarga_S:
                         {
                             int index = ArgumentIndex(instruction);
-                            stack.Push(new TypedStorageReference(() => arguments[index], v => arguments[index] = Vm.ConvertValue(v, ArgType(index), generics),
-                                Vm.ResolveType(ArgType(index), generics), arguments, index));
+                            stack.Push(SlotAddress(arguments, index, ArgType(index)));
                             return;
                         }
                     case Code.Ldloc_0:
@@ -483,9 +516,7 @@ namespace ManagedILInterpreter
                     case Code.Ldloca_S:
                         {
                             var variable = (VariableDefinition)operand;
-                            stack.Push(new TypedStorageReference(() => locals[variable.Index], v =>
-                                locals[variable.Index] = Vm.ConvertValue(v, variable.VariableType, generics),
-                                Vm.ResolveType(variable.VariableType, generics), locals, variable.Index));
+                            stack.Push(SlotAddress(locals, variable.Index, variable.VariableType));
                             return;
                         }
                     case Code.Br: case Code.Br_S: next = (Instruction)operand; return;
@@ -791,7 +822,17 @@ namespace ManagedILInterpreter
                 var returnType = Vm.ResultType(method, generics);
                 if (returnType.MetadataType != MetadataType.Void)
                 {
-                    Load(value, returnType);
+                    // A cached direct body already copied its result at ret. Transfer
+                    // that copy only for exact stack representations without nested
+                    // storage, where another copy cannot incur a block charge.
+                    if (code == Code.Call && constraint == null && method is MethodDefinition direct &&
+                        (direct.IsStatic || target is VmReference) && returnType.MetadataType == MetadataType.ValueType &&
+                        (value is Int128 or UInt128 && ManagedBcl.IsWideNumericType(returnType) ||
+                         value is GuestObject { IsStruct: true, HasSingleScalar: true } item && item.Type == returnType) &&
+                        Vm.HasCachedBody(direct))
+                        stack.Push(value);
+                    else
+                        Load(value, returnType);
                 }
             }
 

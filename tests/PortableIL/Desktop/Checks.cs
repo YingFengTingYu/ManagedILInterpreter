@@ -17,6 +17,7 @@ internal static class Checks
                 if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
                     Invoke(vm, nameof(Rules.Wide), a, b) != Rules.Wide(a, b) ||
                     Invoke(vm, nameof(Rules.WideMix), a, b) != Rules.WideMix(a, b) ||
+                    Invoke(vm, nameof(Rules.WideCast), a, b) != Rules.WideCast(a, b) ||
                     Invoke(vm, nameof(Rules.Mix), a, b) != Rules.Mix(a, b) ||
                     Invoke(vm, nameof(Rules.Nested), a, b) != Rules.Nested(a, b))
                     throw new Exception($"Integer parity failed at {a}, {b}");
@@ -46,6 +47,9 @@ internal static class Checks
         ExpectFailure(() => Invoke(nearDepth, nameof(Rules.WideLoop), 1), "depth");
         foreach (int selector in new[] { 1, 0, 1, 0 })
         {
+            if (Invoke(vm, nameof(Rules.StructCopy), selector) != Rules.StructCopy(selector) ||
+                Invoke(vm, nameof(Rules.StructLoop), selector + 17) != Rules.StructLoop(selector + 17))
+                throw new Exception("Struct getter, mutation, tuple or box alias mismatch");
             if (Invoke(vm, nameof(Rules.Reuse), selector) != Rules.Reuse(selector))
                 throw new Exception("Frame reuse, reentry, value copies or exception recovery mismatch");
             if (Invoke(vm, nameof(Rules.ListSpan), selector) != Rules.ListSpan(selector))

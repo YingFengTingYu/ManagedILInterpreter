@@ -39,8 +39,8 @@ namespace ManagedILInterpreter
                 return true;
             }
 
-            if (method.FullName == "System.Reflection.MethodInfo System.Reflection.RuntimeReflectionExtensions::GetMethodInfo(System.Delegate)" &&
-                !method.HasThis && args.Length == 1)
+            if (!method.HasThis && args.Length == 1 && method.Name == "GetMethodInfo" &&
+                method.FullName == "System.Reflection.MethodInfo System.Reflection.RuntimeReflectionExtensions::GetMethodInfo(System.Delegate)")
             {
                 PortableHostGuards.ThrowIfNull(args[0], "del");
                 if (args[0] is not BclDelegate source) return false;

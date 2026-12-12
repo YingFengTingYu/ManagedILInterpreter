@@ -45,7 +45,7 @@ internal sealed class WidePlan
     // Narrow storage would require truncating on every store. It can still
     // occur as an operator input, where the binding performs the conversion.
     private static WideKind Storage(TypeReference type) =>
-        type is TypeSpecification or GenericParameter || type.MetadataType is MetadataType.Byte or MetadataType.UInt64
+        type is TypeSpecification or GenericParameter || type.MetadataType is MetadataType.Byte or MetadataType.UInt32 or MetadataType.UInt64
             ? WideKind.None : WideValue.Kind(type);
 
     private static bool ScalarCall(MethodDefinition method) =>

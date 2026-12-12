@@ -120,7 +120,7 @@ namespace ManagedILInterpreter.Bindings
             {
                 sources.Append("    private static bool Bind").Append(declaration.Key.Replace(".", ""))
                     .AppendLine("(ManagedVm vm, MethodReference method, object? target, object?[] args, bool construct, out object? result) {")
-                    .AppendLine("        result = null;").AppendLine("        switch (method.FullName) {");
+                    .AppendLine("        result = null;").AppendLine("        switch (vm.ScalarSignature(method)) {");
                 foreach (var method in declaration.Value.Methods.OrderBy(Signature, StringComparer.Ordinal))
                 {
                     EmitCall(sources, method);

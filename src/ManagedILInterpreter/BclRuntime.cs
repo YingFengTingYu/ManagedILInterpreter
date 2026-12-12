@@ -24,8 +24,21 @@ namespace ManagedILInterpreter
         private static string OpenName(TypeReference type) => type is GenericInstanceType generic
             ? generic.ElementType.FullName : type.FullName;
 
-        private static bool Matches(TypeReference actual, TypeReference expected) =>
-            ManagedVm.TypeKey(actual) == ManagedVm.TypeKey(expected);
+        private static bool Matches(TypeReference actual, TypeReference expected)
+        {
+            if (ReferenceEquals(actual, expected)) return true;
+            // Compare closed types component by component. TypeKey includes
+            // assembly and load-context identity for each named component.
+            if (actual is GenericInstanceType a && expected is GenericInstanceType b)
+            {
+                if (a.GenericArguments.Count != b.GenericArguments.Count || !Matches(a.ElementType, b.ElementType))
+                    return false;
+                for (int i = 0; i < a.GenericArguments.Count; i++)
+                    if (!Matches(a.GenericArguments[i], b.GenericArguments[i])) return false;
+                return true;
+            }
+            return ManagedVm.TypeKey(actual) == ManagedVm.TypeKey(expected);
+        }
 
         // The guest has no attached managed debugger. Debugger.Log discards its message in that state.
         internal static bool IsDebuggerLog(MethodReference method) =>
@@ -324,7 +337,7 @@ namespace ManagedILInterpreter
                 return true;
             }
 
-            if (!method.HasThis && ValidScalarSignature(method) && method.FullName is
+            if (!method.HasThis && owner == "System.ArgumentException" && ValidScalarSignature(method) && method.FullName is
                             "System.Void System.ArgumentException::ThrowIfNullOrWhiteSpace(System.String,System.String)" or
                             "System.Void System.ArgumentException::ThrowIfNullOrEmpty(System.String,System.String)")
             {

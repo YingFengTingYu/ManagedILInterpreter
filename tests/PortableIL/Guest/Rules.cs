@@ -71,6 +71,34 @@ public static class Rules
 
     public static int WideLoop(int count) => unchecked((int)Numeric.Twice(1, count));
 
+    public static int WideCast(int x, int shift)
+    {
+        unchecked
+        {
+            Int128 a = ((Int128)(uint)x << shift) * ~(Int128)(ulong)(long)shift;
+            UInt128 b = (UInt128)(long)x;
+            UInt128 before = b++;
+            UInt128 bits = b | (UInt128)(a >> shift);
+            return (int)((uint)bits ^ (uint)(a >> 64) ^ (uint)(bits >> 96)) ^
+                (int)((long)a >> 32) ^ (b >= before ? 1 : 0);
+        }
+    }
+
+    private readonly struct Unit(Int128 value)
+    {
+        internal Int128 Raw { get; } = value;
+    }
+
+    private static Unit Combine(Unit a, Unit b) => new(unchecked((a.Raw ^ b.Raw) + (a.Raw << 2)));
+
+    public static int StructLoop(int count)
+    {
+        Unit value = new(17);
+        for (int i = 0; i < count; i++)
+            value = Combine(value, new Unit(i));
+        return unchecked((int)(value.Raw ^ (value.Raw >> 64)));
+    }
+
     public static int WideCatch(int value)
     {
         try { return (int)Numeric.CheckedCaller(value); }
@@ -90,6 +118,32 @@ public static class Rules
         internal Int128 Value;
         internal Counter(int value) => Value = value;
         internal void Bump() => Value += 1;
+        internal Int128 Next => ++Value;
+    }
+
+    private struct Pair
+    {
+        internal Counter First;
+        internal Counter Second;
+    }
+
+    private static Int128 Advance(Counter copy) => copy.Next + copy.Next;
+    private static void Change(ref Counter counter) => counter.Bump();
+
+    public static int StructCopy(int seed)
+    {
+        var original = new Pair { First = new(seed), Second = new(7) };
+        var copy = original;
+        object boxed = copy.First;
+        Change(ref copy.First);
+        var tuple = (copy.First, copy.Second);
+        var saved = tuple;
+        tuple.Item2.Bump();
+        var old = (Counter)boxed;
+        old.Bump();
+        return unchecked((int)(Advance(copy.First) + 3 * Advance(original.First) +
+            5 * ((Counter)boxed).Value + 7 * old.Value + 11 * tuple.Item2.Value +
+            13 * saved.Item2.Value + 17 * copy.Second.Value + 19 * copy.First.Value));
     }
 
     private static Counter CopyAndBump(Counter item)

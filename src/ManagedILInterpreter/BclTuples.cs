@@ -21,7 +21,10 @@ namespace ManagedILInterpreter
                     return new(vm, type, fields, null, bytes.ToArray());
                 }
 
-                return new(vm, type, fields, values!.Select((value, i) => CopyElement(vm, fields[i], value)).ToArray());
+                var copy = new object?[values!.Length];
+                for (int i = 0; i < copy.Length; i++)
+                    copy[i] = CopyElement(vm, fields[i], values[i]);
+                return new(vm, type, fields, copy);
             }
 
             internal object? GetItem(int index) => bytes == null ? values![index] : vm.ReadTupleStorageField(type, index, bytes);
@@ -62,10 +65,20 @@ namespace ManagedILInterpreter
             }
         }
 
-        internal static bool IsValueTuple(TypeReference type) =>
-            (type.FullName == "System.ValueTuple" || type is GenericInstanceType { GenericArguments.Count: >= 1 and <= 8 } tuple &&
-             tuple.ElementType.Namespace == "System" && tuple.ElementType.Name == "ValueTuple`" + tuple.GenericArguments.Count) &&
-            PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
+        internal static bool IsValueTuple(TypeReference type)
+        {
+            const string prefix = "ValueTuple`";
+            if (type is GenericInstanceType tuple)
+            {
+                int count = tuple.GenericArguments.Count;
+                string name = tuple.ElementType.Name;
+                if (count is < 1 or > 8 || tuple.ElementType.Namespace != "System" ||
+                    name.Length != prefix.Length + 1 || name[prefix.Length] != '0' + count ||
+                    !name.StartsWith(prefix, StringComparison.Ordinal)) return false;
+            }
+            else if (type.FullName != "System.ValueTuple") return false;
+            return PackageAssemblies.IsFramework(PackageAssemblies.Scope(type));
+        }
 
         internal static TypeReference[]? TupleFields(TypeReference type) => !IsValueTuple(type) ? null :
             type is GenericInstanceType tuple ? tuple.GenericArguments.ToArray() : [];

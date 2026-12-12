@@ -207,7 +207,8 @@ namespace ManagedILInterpreter
             {
                 return true;
             }
-            if (method.FullName == "System.Void System.IDisposable::Dispose()" && method.HasThis && target is MemoryBuffer or TextBuffer or ReaderBuffer)
+            if (method.HasThis && target is (MemoryBuffer or TextBuffer or ReaderBuffer) &&
+                method.FullName == "System.Void System.IDisposable::Dispose()")
             {
                 if (target is MemoryBuffer disposable)
                 {

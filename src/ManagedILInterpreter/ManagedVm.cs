@@ -399,6 +399,26 @@ namespace ManagedILInterpreter
 
         private readonly Dictionary<MethodDefinition, IlMachine.FrameCache?> directCalls = [];
 
+        internal bool IsDirectFieldRead(MethodDefinition method) =>
+            directCalls.TryGetValue(method, out var cache) && cache is { ReadsFieldOnly: true };
+
+        internal bool HasCachedBody(MethodDefinition method) =>
+            directCalls.TryGetValue(method, out var cache) && cache != null;
+
+        private readonly Dictionary<MethodReference, string> scalarSignatures = [];
+
+        // Cecil formats a method signature on every FullName read. Generated
+        // bindings still validate the signature before selecting an overload.
+        internal string ScalarSignature(MethodReference method)
+        {
+            if (scalarSignatures.TryGetValue(method, out var signature)) return signature;
+            signature = method.FullName;
+            if (scalarSignatures.Count < 1024 && method.MetadataToken is { TokenType: TokenType.MemberRef, RID: > 0 } &&
+                assemblies.IsFixedImage(method.Module))
+                scalarSignatures.Add(method, signature);
+            return signature;
+        }
+
         private object? ExecuteBody(MethodDefinition def, GenericContext frame, object? target, object?[] values,
             GuestVariableArgument[]? optional, IlMachine.FrameCache? cache = null)
         {
@@ -923,6 +943,7 @@ namespace ManagedILInterpreter
             initializedModules.Clear();
             initializedTypes.Clear();
             directCalls.Clear();
+            scalarSignatures.Clear();
             wideOperators.Clear();
             scopedStatics.Clear();
             reflectedTypeRoots.Clear();
