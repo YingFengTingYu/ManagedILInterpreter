@@ -15,6 +15,7 @@ internal static class Checks
             foreach (int b in edges)
             {
                 if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
+                    Invoke(vm, nameof(Rules.Wide), a, b) != Rules.Wide(a, b) ||
                     Invoke(vm, nameof(Rules.Mix), a, b) != Rules.Mix(a, b) ||
                     Invoke(vm, nameof(Rules.Nested), a, b) != Rules.Nested(a, b))
                     throw new Exception($"Integer parity failed at {a}, {b}");
@@ -26,12 +27,18 @@ internal static class Checks
         if (Invoke(vm, nameof(Rules.Recursive), 5) != 5 || Invoke(vm, nameof(Rules.CheckedAdd), 2, 3) != 5)
             throw new Exception("Ordinary dispatch fallback");
         ExpectFailure(() => Invoke(vm, nameof(Rules.CheckedAdd), int.MaxValue, 1), "Overflow");
+        ExpectFailure(() => Invoke(vm, nameof(Rules.WideOverflow), int.MaxValue), "Overflow");
         ExpectFailure(() => vm.InvokeStatic(typeof(Initialized).FullName, "Identity", typeof(int), [typeof(int)], 1),
             "initializ");
 
         using var shallow = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 1));
         if (Invoke(shallow, "Calls", 0) != 17) throw new Exception("Unreached call rejected");
         ExpectFailure(() => Invoke(shallow, "Calls", 1), "depth");
+        ExpectFailure(() => Invoke(shallow, nameof(Rules.Wide), 1, 2), "depth");
+
+        using var wideLimit = IlSession.Load(package, new IlLimits(3, TimeSpan.FromSeconds(10)));
+        ExpectFailure(() => Invoke(wideLimit, nameof(Rules.Wide), 1, 2), "instructions");
+        if (wideLimit.LastInstructionCount != 4) throw new Exception("Wide dispatch budget");
 
         var limit = new IlLimits(16, TimeSpan.FromSeconds(10));
         using var limited = IlSession.Load(package, limit);

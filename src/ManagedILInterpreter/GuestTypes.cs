@@ -477,6 +477,14 @@ namespace ManagedILInterpreter
         public object? ConvertValue(object? value, TypeReference type, GenericContext generics)
         {
             type = ResolveType(type, generics);
+            // Exact storage representations still need value-copy semantics.
+            if ((value is Int128 && type.FullName == "System.Int128" ||
+                 value is UInt128 && type.FullName == "System.UInt128") && ManagedBcl.IsWideNumericType(type))
+                return Copy(value);
+            if (value is GuestObject { IsStruct: true } structure && ReferenceEquals(structure.Type, type) &&
+                type is TypeDefinition { IsValueType: true, IsEnum: false, IsExplicitLayout: false } &&
+                assemblies.IsFixedImage(type.Module))
+                return Copy(structure);
             if (ManagedBcl.TryUnwrapBoundEnum(value, type, out var enumNumber))
             {
                 return enumNumber;

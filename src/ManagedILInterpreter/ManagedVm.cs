@@ -145,6 +145,18 @@ namespace ManagedILInterpreter
             bool virtualCall, TypeReference? constrained, MethodDefinition? reflectedDefinition)
         {
             Tick();
+            if (method is MethodDefinition direct && !virtualCall && constrained == null && reflectedDefinition == null &&
+                directCalls.Contains(direct) && (direct.IsStatic || target is VmReference))
+            {
+                // Only closed MethodDefs from immutable guest modules are cached.
+                // Preserve argument conversion, type initialization, limits and tail transfers.
+                var converted = Arguments(direct, GenericContext.Empty, args);
+                if (!direct.IsStatic && ((VmReference)target!).Value == null)
+                    throw new NullReferenceException();
+                if (direct.IsStatic || direct.IsConstructor) Initialize(direct.DeclaringType);
+                else InitializeModule(direct.Module);
+                return ExecuteBody(direct, GenericContext.Empty, target, converted, null);
+            }
             if (ManagedBcl.IsMalformedInvocationListFactory(method))
             {
                 throw new VmFaultException($"Unsupported mod call '{method.FullName}'.");
@@ -367,6 +379,21 @@ namespace ManagedILInterpreter
             var optional = vararg ? VariableArguments(method, generics, args, fixedCount) : null;
             if (def.Name is "GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers" &&
                 TryOperatorLookup(def, receiver, values, out var lookup)) return lookup;
+            if (method == def && !virtualCall && constrained == null && reflectedDefinition == null &&
+                !vararg && !runtimeAsync && GetType() == typeof(ManagedVm) && assemblies.IsFixedImage(def.Module) &&
+                !def.HasGenericParameters && !def.DeclaringType.HasGenericParameters && !def.DeclaringType.IsExplicitLayout &&
+                (def.IsStatic && def.Name != ".cctor" || def.DeclaringType.IsValueType) &&
+                def.Name is not ("GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers") &&
+                !PackageAssemblies.IsFramework(def.Module.Assembly.Name))
+                directCalls.Add(def);
+            return ExecuteBody(def, frame, target, values, optional);
+        }
+
+        private readonly HashSet<MethodDefinition> directCalls = [];
+
+        private object? ExecuteBody(MethodDefinition def, GenericContext frame, object? target, object?[] values,
+            GuestVariableArgument[]? optional)
+        {
             if (def.IsStatic && def.ReturnType.MetadataType == MetadataType.Int32 && TryRunInt32(def, values, out var integer))
                 return ConvertValue(integer, def.ReturnType, frame);
             var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
@@ -590,8 +617,12 @@ namespace ManagedILInterpreter
             return true;
         }
 
+        private readonly Dictionary<TypeDefinition, TypeState> initializedTypes = [];
+        private readonly HashSet<ModuleDefinition> initializedModules = [];
+
         private TypeState Initialize(TypeReference owner)
         {
+            if (owner is TypeDefinition exact && initializedTypes.TryGetValue(exact, out var ready)) return ready;
             var definition = FindGuestType(owner)!;
             if (!ManagedBcl.IsModuleGlobalType(definition))
             {
@@ -602,6 +633,7 @@ namespace ManagedILInterpreter
 
         private void InitializeModule(ModuleDefinition module)
         {
+            if (initializedModules.Contains(module)) return;
             var definition = module.Types[0];
             InitializeType(definition, definition);
         }
@@ -644,6 +676,12 @@ namespace ManagedILInterpreter
             {
                 state.Failure = ex;
                 throw;
+            }
+            // Never publish a partially initialized state during recursive .cctor calls.
+            if (owner == definition && !definition.HasGenericParameters && assemblies.IsFixedImage(definition.Module))
+            {
+                if (ManagedBcl.IsModuleGlobalType(definition)) initializedModules.Add(definition.Module);
+                if (initializedModules.Contains(definition.Module)) initializedTypes[definition] = state;
             }
             return state;
         }
@@ -865,6 +903,10 @@ namespace ManagedILInterpreter
             ReleaseMemory();
             marshaledLayouts.Clear();
             statics.Clear();
+            initializedModules.Clear();
+            initializedTypes.Clear();
+            directCalls.Clear();
+            wideOperators.Clear();
             scopedStatics.Clear();
             reflectedTypeRoots.Clear();
             ReflectedTypes.Clear();

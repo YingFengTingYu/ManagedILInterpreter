@@ -4,6 +4,19 @@ namespace PortableGuest;
 
 public static class Rules
 {
+    public static int Wide(int x, int y)
+    {
+        Int128 a = x;
+        Int128 b = y;
+        UInt128 bits = unchecked((UInt128)(a ^ -b));
+        UInt128 shifted = (bits << x) | (bits >> y);
+        UInt128 product = unchecked((shifted + (byte)y) * (UInt128)x);
+        int flags = (a < b ? 1 : 0) | (a >= b ? 2 : 0) | (a == b ? 4 : 0);
+        return unchecked((int)(ulong)product ^ (int)(ulong)(product >> 64) ^ flags);
+    }
+
+    public static int WideOverflow(int x) => checked((int)((Int128)x + 1));
+
     public static int Arithmetic(int count)
     {
         int value = 17;

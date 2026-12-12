@@ -37,14 +37,16 @@ foreach (var test in cases.Where(t => selected == "all" || t == selected))
         var expected = method.Invoke(null, values);
         clr.Stop();
         stage = "IL " + name;
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
         il.Start();
         var actual = vm.InvokeStatic(nameof(CoreProbe), name, method.ReturnType, types, values);
         il.Stop();
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         instructions += vm.LastInstructionCount;
         if (expected is byte[] a && actual is byte[] b ? !a.SequenceEqual(b) : !Equals(expected, actual))
             throw new Exception($"expected {Show(expected)}, actual {Show(actual)}");
         if (test == "race" && name is nameof(CoreProbe.LoadTracks) or nameof(CoreProbe.Start) or nameof(CoreProbe.Tick))
-            Console.WriteLine($"  {name} {detail} {actual:X8} CLR={(clr.Elapsed - directStart).TotalMilliseconds:F2}ms IL={(il.Elapsed - guestStart).TotalMilliseconds:F2}ms instructions={vm.LastInstructionCount}");
+            Console.WriteLine($"  {name} {detail} {actual:X8} CLR={(clr.Elapsed - directStart).TotalMilliseconds:F2}ms IL={(il.Elapsed - guestStart).TotalMilliseconds:F2}ms instructions={vm.LastInstructionCount} allocated={allocated}");
         return actual;
     }
     byte[] Level(int i) => File.ReadAllBytes(Path.Combine(root, "levels", $"{i:D2}.xml"));

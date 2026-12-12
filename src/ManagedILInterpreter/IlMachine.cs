@@ -88,20 +88,24 @@ namespace ManagedILInterpreter
                     throw new VmFaultException($"Argument count mismatch for '{method.FullName}'.");
                 }
 
-                arguments = new object?[args.Length + (method.HasThis ? 1 : 0)];
+                // Dispatch already owns a converted copy of the parameters.
+                arguments = args;
                 if (method.HasThis)
                 {
+                    arguments = new object?[args.Length + 1];
                     arguments[0] = target;
+                    args.CopyTo(arguments, 1);
                 }
 
-                args.CopyTo(arguments, arguments.Length - args.Length);
-                locals = new object?[method.Body.Variables.Count];
-                foreach (var local in method.Body.Variables)
+                var body = method.Body;
+                locals = body.HasVariables ? new object?[body.Variables.Count] : [];
+                if (body.HasVariables)
                 {
-                    locals[local.Index] = vm.Default(local.VariableType, generics);
+                    foreach (var local in body.Variables)
+                        locals[local.Index] = vm.Default(local.VariableType, generics);
                 }
 
-                next = method.Body.Instructions.FirstOrDefault();
+                next = body.Instructions.Count == 0 ? null : body.Instructions[0];
             }
 
             private Frame(Frame owner, Instruction start, object? thrown)
@@ -645,6 +649,9 @@ namespace ManagedILInterpreter
 
             private void Call(MethodReference method, Code code)
             {
+                if (code == Code.Call && !method.HasThis && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
+                    method.DeclaringType.Name is "Int128" or "UInt128" && Vm.TryWideOperator(method, stack))
+                    return;
                 if ((runtimeAsync != null || filter && ManagedVm.IsRuntimeAsync(Method)) &&
                     code == Code.Call && ManagedBcl.IsRuntimeAsyncIntrinsic(method))
                 {
