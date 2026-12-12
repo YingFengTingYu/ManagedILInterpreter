@@ -1,9 +1,23 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace PortableGuest;
 
 public static class Rules
 {
+    public static int ListSpan(int n)
+    {
+        List<int> values = [1, 2, n];
+        var view = CollectionsMarshal.AsSpan(values);
+        view[0] = n;
+        values[1] = 17;
+        var sum = values[0] + view[1] + view[2];
+        CollectionsMarshal.SetCount(values, 1);
+        CollectionsMarshal.SetCount(values, 3);
+        CollectionsMarshal.AsSpan(values)[2] = 5;
+        return sum + values.Count + values[2] + CollectionsMarshal.AsSpan<int>(null).Length;
+    }
+
     public static int Wide(int x, int y)
     {
         Int128 a = x;

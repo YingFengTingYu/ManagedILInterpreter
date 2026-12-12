@@ -187,6 +187,8 @@ namespace ManagedILInterpreter
                 {
                     return ManagedBcl.SpanReference(this, method, bindings, values);
                 }
+                if (ManagedBcl.IsListMarshal(method))
+                    return ManagedBcl.ListMarshal(this, method, bindings, values);
 
                 if (IsHandleApi(method))
                 {

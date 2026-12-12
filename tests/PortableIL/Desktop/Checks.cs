@@ -22,8 +22,12 @@ internal static class Checks
             }
         }
         foreach (int selector in new[] { 1, 0, 1, 0 })
+        {
+            if (Invoke(vm, nameof(Rules.ListSpan), selector) != Rules.ListSpan(selector))
+                throw new Exception("List span alias mismatch");
             if (Invoke(vm, nameof(Rules.Dispatch), selector) != Rules.Dispatch(selector))
                 throw new Exception("Interface, override or generic binding mismatch");
+        }
         if (Invoke(vm, nameof(Rules.Recursive), 5) != 5 || Invoke(vm, nameof(Rules.CheckedAdd), 2, 3) != 5)
             throw new Exception("Ordinary dispatch fallback");
         ExpectFailure(() => Invoke(vm, nameof(Rules.CheckedAdd), int.MaxValue, 1), "Overflow");

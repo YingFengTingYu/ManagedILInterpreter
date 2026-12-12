@@ -27,6 +27,46 @@ namespace ManagedILInterpreter
         private static bool IsElement(TypeReference type, GenericInstanceMethod generic) =>
             type is GenericParameter { Type: GenericParameterType.Method, Position: 0 } item && item.Owner == generic.ElementMethod;
 
+        // Roslyn uses these two methods to initialize a List<T> collection expression.
+        // Only the modeled list is exposed. No access to the host list's backing array.
+        internal static bool IsListMarshal(MethodReference method)
+        {
+            if (method.Name is not ("AsSpan" or "SetCount") || method.HasThis || method.ExplicitThis ||
+                method is not GenericInstanceMethod { GenericArguments.Count: 1, ElementMethod.GenericParameters.Count: 1 } generic ||
+                method.CallingConvention != MethodCallingConvention.Generic ||
+                method.DeclaringType.FullName != "System.Runtime.InteropServices.CollectionsMarshal" ||
+                FrameworkTypeDefinition(method.DeclaringType) == null ||
+                method.Parameters is not [{ ParameterType: GenericInstanceType { GenericArguments: [var item] } list }, ..] ||
+                OpenName(list) != ListName || !IsElement(item, generic) || FrameworkTypeDefinition(list) == null)
+                return false;
+            return method.Name == "SetCount"
+                ? method.Parameters.Count == 2 && CapabilityType(method.Parameters[1].ParameterType, "System.Int32") &&
+                    CapabilityType(method.ReturnType, "System.Void")
+                : method.Parameters.Count == 1 && method.ReturnType is GenericInstanceType { IsValueType: true } span &&
+                    OpenName(span) == SpanName && IsSpanType(span) && IsElement(span.GenericArguments[0], generic);
+        }
+
+        internal static object? ListMarshal(ManagedVm vm, MethodReference method, GenericContext bindings, object?[] args)
+        {
+            var element = bindings.Methods[0];
+            var list = args[0] as BclList;
+            if (args[0] != null && (list == null || !Matches(list.Type, vm.ResolveType(method.Parameters[0].ParameterType, bindings))))
+                throw new InvalidCastException();
+            if (method.Name == "AsSpan")
+                return new BclSpan((GenericInstanceType)vm.ResolveType(method.ReturnType, bindings), list, 0, list?.Items.Count ?? 0);
+            if (list == null) throw new ArgumentNullException("list");
+            int count = (int)args[1]!;
+            CheckLength(count);
+            list.Version++;
+            if (count < list.Items.Count) list.Items.RemoveRange(count, list.Items.Count - count);
+            while (list.Items.Count < count)
+            {
+                vm.Tick();
+                list.Items.Add(vm.Default(element, GenericContext.Empty));
+            }
+            return null;
+        }
+
         internal static VmReference? SpanReference(ManagedVm vm, MethodReference method, GenericContext bindings, object?[] args)
         {
             if (args is not [BclSpan source] || !Matches(source.Type, vm.ResolveType(method.Parameters[0].ParameterType, bindings)))
@@ -169,6 +209,9 @@ namespace ManagedILInterpreter
 
                 var address = Storage switch
                 {
+                    BclList list => new VmReference(() => list.Items[index],
+                        v => list.Items[index] = vm.ConvertValue(v, Element, GenericContext.Empty),
+                        Element, list, index),
                     Array array when allowEnd =>
                         new ArrayData(vm, array, vm.ArrayElementType(array) ?? Element).Address(Element, index, 0),
                     Array array => new VmReference(() => array.GetValue(index),

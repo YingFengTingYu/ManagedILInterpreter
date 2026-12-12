@@ -243,7 +243,8 @@ namespace ManagedILInterpreter
             if (ManagedBcl.IsErrorCategoryConstructor(site)) return false;
             if (ManagedBcl.IsBufferedStreamAsyncApi(site)) return false;
 
-            if (ManagedBcl.IsInlineIntrinsic(site) || ManagedBcl.IsSpanCast(site) || ManagedBcl.IsSpanReference(site))
+            if (ManagedBcl.IsInlineIntrinsic(site) || ManagedBcl.IsSpanCast(site) || ManagedBcl.IsSpanReference(site) ||
+                ManagedBcl.IsListMarshal(site))
             {
                 return false;
             }
