@@ -27,6 +27,18 @@ if ($LASTEXITCODE) { throw 'Replay failed. See artifacts/portable-race.log' }
 
 [汇总脚本](summarize.ps1) 要求日志中有一次成功结束的回放、连续帧号和吻合的末帧校验值。它分别统计前五帧、前 120 帧、后续帧和全程。P95 采用向上取整的序位。分配量按执行线程的累计分配字节计算，1 MB 为 100 万字节，包含随后被 GC 回收的对象。启动和加载耗时另见原始日志。
 
+### 用相同宿主比较两版解释器
+
+保留基线 DLL，用同一快照执行上面的 `run.ps1` 构建待测版本，然后运行[交替对照脚本](compare.ps1)。两份解释器需要使用相同的目标框架和兼容的依赖。若比较 .NET Standard 2.0，在两个脚本中都加上 `-Portable`。这里假设已经把基线 DLL 放在 `artifacts/baseline` 目录。
+
+```powershell
+$snapshot = './artifacts/headless-core/input'
+./tests/HeadlessCore/run.ps1 -Snapshot $snapshot -Case race -Ticks 0
+./tests/HeadlessCore/compare.ps1 -Snapshot $snapshot -Baseline ./artifacts/baseline/ManagedILInterpreter.dll -Ticks 5 -Rounds 4
+```
+
+脚本复制两份相同的宿主和入口，只替换其中一份的解释器 DLL。它打印 DLL 哈希，每轮切换启动顺序，每次使用独立进程。两个版本各自与 CLR 对照，跨版本再检查每帧校验值和指令计数。脚本会保留每次运行的日志。如果改动有意调整了计数规则，应分别调用 `run.ps1` 并核查计数差异。
+
 `-InterpreterProject` 可选，指向带有本次修改的另一个解释器 csproj。默认使用当前检出。各用例独立打开会话，任一结果不符都会以非零状态退出。
 
 | `-Case` | 比较内容 |
@@ -60,7 +72,18 @@ dotnet build tests/HeadlessCore/LegacyHost -c Release "-p:CorePackageVersion=$ve
 
 每次最外层调用限 1 亿条计数、2 分钟。打印的 CLR 和 IL 时间包含各自的调用边界，不含磁盘读取、构建和创建会话。单帧时间含状态校验。不同标准库的计数表示各自解释执行的工作量，不能直接当作加速倍数。
 
-## 2026-12-12 完整回放
+## 2026-12-12 调用帧复用后的对照
+
+Windows x64，.NET 10.0.16，Release。基线为 `f54d1cb` 中的解释器，待测版本为 `811171c`。使用相同的 .NET 10 宿主、入口和快照，交替测试四轮。表中每轮为前五帧的单帧耗时中位数，分配量为五帧的平均值。机器同时有其他开发任务。
+
+| 版本 | 第一轮 | 第二轮 | 第三轮 | 第四轮 | 四轮中位数 | 平均每帧分配量 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 基线 | 1,510.75 ms | 1,559.74 ms | 1,453.91 ms | 1,079.55 ms | 1,482.33 ms | 720.34 MB |
+| 复用调用帧并减少临时对象 | 1,136.45 ms | 1,039.39 ms | 1,047.46 ms | 1,012.68 ms | 1,043.43 ms | 404.79 MB |
+
+这组开局样本的耗时下降 29.6%，平均分配量下降 43.8%。两版的逐帧校验值和指令计数一致。新版本另在 .NET 10 和 .NET Standard 2.0 两种实现上分别通过了 `all -Ticks 180`，每帧结果和指令计数均与下方完整回放的对应记录相同，第 180 帧为 `85217A4B`。两次 180 帧验证有并行负载，仅用于核对正确性。
+
+## 2026-12-12 调用帧优化前的完整回放
 
 在 Windows x64 的 .NET 10.0.16 宿主上，用 Release 版解释器 `4be3659` 和文末快照运行 `-Case race -Ticks 2660`。2,660 帧的校验值逐帧与 CLR 相同，结束值也匹配固定参考值 `239D3D68`。第 166 帧经过了轮胎受力逻辑用到的列表初始化，覆盖 `CollectionsMarshal.SetCount` 和 `AsSpan` 写入。
 
