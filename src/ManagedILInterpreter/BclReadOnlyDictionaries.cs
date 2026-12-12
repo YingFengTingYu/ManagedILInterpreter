@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -8,6 +9,7 @@ namespace ManagedILInterpreter
         private const string GenericDictionaryInterface = "System.Collections.Generic.IDictionary`2";
         private const string ReadOnlyDictionaryInterface = "System.Collections.Generic.IReadOnlyDictionary`2";
         private const string UntypedDictionaryInterface = "System.Collections.IDictionary";
+        private static readonly ConditionalWeakTable<ManagedVm, ManagedVm.AssemblyTypeCache<string, ReadOnlyDictionaryValue>> EmptyDictionaries = new();
 
         private sealed class ReadOnlyDictionaryValue(GenericInstanceType type, GenericInstanceType contract, object backing) : IFrameworkValue
         {
@@ -20,13 +22,34 @@ namespace ManagedILInterpreter
             bool construct, out object? result)
         {
             result = null;
-            if (!method.HasThis || method.ExplicitThis || method.HasGenericParameters || method.CallingConvention != MethodCallingConvention.Default ||
+            if (method.ExplicitThis || method.HasGenericParameters || method.CallingConvention != MethodCallingConvention.Default ||
                 !PackageAssemblies.IsFramework(PackageAssemblies.Scope(method.DeclaringType)))
             {
                 return false;
             }
 
             string owner = OpenName(method.DeclaringType);
+            if (!method.HasThis)
+            {
+                if (construct || owner != ReadOnlyDictionaryName || method.Name != "get_Empty" ||
+                    method.Parameters.Count != 0 || method is MethodSpecification ||
+                    !Matches(method.ReturnType, method.DeclaringType) ||
+                    CacheFrameworkDescriptor(method.DeclaringType) is not GenericInstanceType { GenericArguments.Count: 2 } empty)
+                    return false;
+                var cache = EmptyDictionaries.GetOrCreateValue(vm).For(empty);
+                var id = ManagedVm.TypeKey(empty);
+                if (!cache.TryGetValue(id, out var singleton))
+                {
+                    GenericInstanceType Map(string name) => new(new TypeReference("System.Collections.Generic", name,
+                        empty.Module, empty.Module.TypeSystem.CoreLibrary))
+                        { GenericArguments = { empty.GenericArguments[0], empty.GenericArguments[1] } };
+                    var map = new BclDictionary(Map("Dictionary`2"), new GuestKeyComparer(vm, empty.GenericArguments[0]), null);
+                    singleton = new ReadOnlyDictionaryValue(empty, Map("IDictionary`2"), map);
+                    cache.Add(id, singleton);
+                }
+                result = singleton;
+                return true;
+            }
             if (construct && owner == ReadOnlyDictionaryName &&
                 method.DeclaringType is GenericInstanceType { GenericArguments.Count: 2 } type && method.Name == ".ctor" &&
                 method.ReturnType.MetadataType == MetadataType.Void && method.Parameters is [{ ParameterType: GenericInstanceType contract }] &&

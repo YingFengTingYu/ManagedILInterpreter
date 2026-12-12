@@ -8,6 +8,8 @@ From the host project directory, install the [NuGet package](https://www.nuget.o
 dotnet add package ManagedILInterpreter --version 0.1.0
 ```
 
+The [headless WindEngine and Flipside checks](tests/HeadlessCore/README.md) compare interpreted resource loading, fixed-point physics and race checksums with direct CLR execution.
+
 ## Call a guest method
 
 Build this class in a library named `Guest.dll`:

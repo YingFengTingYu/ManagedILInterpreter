@@ -238,6 +238,7 @@ namespace ManagedILInterpreter
         public static object? CopyValue(object? value) => value switch
         {
             Guid id => (object)id,
+            GuestLockScope scope => new GuestLockScope(scope.Type, scope.Gate),
             decimal number => (object)number,
             Half number => (object)number,
             Int128 number => (object)number,
@@ -461,8 +462,12 @@ namespace ManagedILInterpreter
                         InsertListRange(vm, sequence, itemType, method.Parameters[1].ParameterType, (int)args[0]!,
                             args[1] ?? throw new ArgumentNullException("collection"));
                         return true;
+                    case ("CopyTo", 1) when owner == ListName && method.HasThis && !method.ExplicitThis &&
+                        !method.HasGenericParameters && method.CallingConvention == MethodCallingConvention.Default &&
+                        method.ReturnType.MetadataType == MetadataType.Void && method.Parameters is [var arrayParam] &&
+                        ArrayParameter(arrayParam.ParameterType, itemType):
                     case ("CopyTo", 2) when owner is ListName or CollectionName && IsCollectionCopyTo(method, itemType):
-                        int destinationIndex = (int)args[1]!;
+                        int destinationIndex = args.Length == 1 ? 0 : (int)args[1]!;
                         var destination = CollectionCopyDestination(args[0], destinationIndex, list.Count);
                         var destinationElement = vm.ArrayElementType(destination) ?? itemType;
                         bool checkElements = !Matches(itemType, destinationElement);
@@ -487,6 +492,14 @@ namespace ManagedILInterpreter
                         CheckLength(list.Count + 1);
                         list.Insert((int)args[0]!, CopyElement(vm, itemType, args[1])); sequence.Version++; return true;
                     case ("RemoveAt", 1): list.RemoveAt((int)args[0]!); sequence.Version++; return true;
+                    case ("RemoveRange", 2) when owner == ListName && method.HasThis && !method.ExplicitThis &&
+                        !method.HasGenericParameters && method.CallingConvention == MethodCallingConvention.Default &&
+                        method.ReturnType.MetadataType == MetadataType.Void && method.Parameters is
+                            [{ ParameterType.MetadataType: MetadataType.Int32 }, { ParameterType.MetadataType: MetadataType.Int32 }]:
+                        int removed = (int)args[1]!;
+                        list.RemoveRange((int)args[0]!, removed);
+                        if (removed > 0) sequence.Version++;
+                        return true;
                     case ("Remove", 1):
                     case ("Contains", 1):
                     case ("IndexOf", 1):
@@ -685,6 +698,25 @@ namespace ManagedILInterpreter
                 case "GetLength" when array is not null && args is [int dimension]: result = array.GetLength(dimension); return true;
                 case "Empty" when method is GenericInstanceMethod empty && empty.GenericArguments.Count == 1:
                     result = vm.EmptyArray(empty.GenericArguments[0], generics); return true;
+                case "Fill" when method is GenericInstanceMethod { GenericArguments: [var fillType] } &&
+                    !method.HasThis && !method.ExplicitThis && CapabilityType(method.ReturnType, "System.Void") &&
+                    args.Length is 2 or 4 && method.Parameters.Count == args.Length &&
+                    ArrayParameter(method.Parameters[0].ParameterType, fillType) &&
+                    Matches(method.Parameters[1].ParameterType, fillType) &&
+                    method.Parameters.Skip(2).All(p => CapabilityType(p.ParameterType, "System.Int32")):
+                    var filled = (Array?)args[0] ?? throw new ArgumentNullException("array");
+                    int first = args.Length == 2 ? 0 : (int)args[2]!;
+                    int count = args.Length == 2 ? filled.Length : (int)args[3]!;
+                    if ((uint)first > (uint)filled.Length) throw new ArgumentOutOfRangeException("startIndex");
+                    if ((uint)count > (uint)(filled.Length - first)) throw new ArgumentOutOfRangeException("count");
+                    if (vm.ArrayElementType(filled) is not { } actual || !Matches(actual, fillType))
+                        throw new ArrayTypeMismatchException();
+                    for (int i = first; i < first + count; i++)
+                    {
+                        vm.Tick();
+                        filled.SetValue(CopyElement(vm, fillType, args[1]), i);
+                    }
+                    return true;
                 case "IndexOf" when method is GenericInstanceMethod { GenericArguments.Count: 1 } search && !method.HasThis &&
                     args.Length is >= 2 and <= 4 && method.ReturnType.MetadataType == MetadataType.Int32 &&
                     method.Parameters[0].ParameterType is ArrayType { IsVector: true } vector && Matches(vector.ElementType, search.GenericArguments[0]) &&

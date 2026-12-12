@@ -39,7 +39,7 @@ namespace ManagedILInterpreter
             var owner = method.DeclaringType.FullName;
             bool big = IsBigIntegerType(method.DeclaringType);
             if (big && !IsBigIntegerPublicCall(method)) return false;
-            bool spanNumber = big || IsWideNumericName(owner) || owner is "System.UInt32" or "System.IntPtr" or "System.UIntPtr";
+            bool spanNumber = big || IsWideNumericName(owner) || owner is "System.Int32" or "System.UInt32" or "System.IntPtr" or "System.UIntPtr";
             if (!CapabilityType(source, "System.String") && !(spanNumber && IsSpanType(source) &&
                 source is GenericInstanceType span && OpenName(span) == ReadOnlySpanName &&
                 (CapabilityType(span.GenericArguments[0], "System.Char") || CapabilityType(span.GenericArguments[0], "System.Byte"))))

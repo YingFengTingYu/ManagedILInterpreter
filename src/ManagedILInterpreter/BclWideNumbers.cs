@@ -10,8 +10,9 @@ namespace ManagedILInterpreter
         private static bool TryMathDivRem(ManagedVm vm, MethodReference method, object?[] args, out object? result)
         {
             result = null;
-            if (method.HasThis || !ValidScalarSignature(method) || !CapabilityType(method.DeclaringType, "System.Math") ||
+            if (method.HasThis || !ValidScalarSignature(method) ||
                 method.Parameters is not [var dividend, var divisor] || !Matches(dividend.ParameterType, divisor.ParameterType) ||
+                !(CapabilityType(method.DeclaringType, "System.Math") || Matches(method.DeclaringType, dividend.ParameterType)) ||
                 TupleFields(method.ReturnType) is not [var quotient, var remainder] ||
                 !Matches(dividend.ParameterType, quotient) || !Matches(quotient, remainder)) return false;
             result = (dividend.ParameterType.MetadataType, args) switch

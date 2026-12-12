@@ -4,6 +4,11 @@ using System.Runtime.CompilerServices;
 
 namespace ManagedILInterpreter
 {
+    internal sealed partial record RuntimeProfile
+    {
+        internal bool ValidateOnDemand { get; init; }
+    }
+
     internal partial class ManagedVm
     {
         private sealed class MethodValidation
@@ -38,6 +43,9 @@ namespace ManagedILInterpreter
             FixedArgumentCount(method);
             foreach (var instruction in method.Body.Instructions)
             {
+                if (Profile.ValidateOnDemand && instruction.OpCode.Code == Code.Calli &&
+                    (instruction.Operand is not Mono.Cecil.CallSite indirect || !ManagedSignature(indirect)))
+                    throw At(method, instruction, $"unsupported IL operation '{instruction.OpCode}'");
                 if (instruction.OpCode.Code == Code.Arglist && !IsVarArg(method))
                 {
                     throw At(method, instruction, $"unsupported IL operation '{instruction.OpCode}'");
@@ -131,6 +139,9 @@ namespace ManagedILInterpreter
                 }
 
                 ValidateMethodBody(method);
+                // Method bodies are checked by Call before execution. Framework capability
+                // checks move to binding time, including calls from virtual targets.
+                if (report == null && Profile.ValidateOnDemand) continue;
                 var reachable = ReachablePlatformInstructions(method);
                 foreach (var instruction in method.Body.Instructions)
                 {
@@ -207,7 +218,7 @@ namespace ManagedILInterpreter
             }
         }
 
-        private bool UnavailableCapability(TypeReference type, MethodReference site)
+        internal bool UnavailableCapability(TypeReference type, MethodReference site)
         {
             var ns = type.Namespace;
             var name = type.FullName;
@@ -298,7 +309,8 @@ namespace ManagedILInterpreter
                 return false;
             }
 
-            if (site.FullName == "System.Void System.IO.IOException::.ctor(System.String)")
+            if (site.FullName is "System.Void System.IO.IOException::.ctor(System.String)" or
+                "System.Void System.IO.InvalidDataException::.ctor(System.String)")
             {
                 return false;
             }

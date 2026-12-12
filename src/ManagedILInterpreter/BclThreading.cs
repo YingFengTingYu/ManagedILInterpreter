@@ -48,6 +48,17 @@ namespace ManagedILInterpreter
 
     internal static partial class ManagedBcl
     {
+        private sealed class GuestLockScope(TypeReference type, GuestLock? gate) : IFrameworkValue
+        {
+            public TypeReference Type => type;
+            internal GuestLock? Gate = gate;
+        }
+
+        private sealed class GuestLock(TypeReference type) : IFrameworkValue
+        {
+            public TypeReference Type => type;
+        }
+
         private sealed class GuestReaderWriterLock(TypeReference type) : IFrameworkValue
         {
             public TypeReference Type => type;
@@ -57,6 +68,16 @@ namespace ManagedILInterpreter
         internal static bool IsSingleThreadApi(MethodReference m)
         {
             string owner = m.DeclaringType.FullName;
+            if (owner is "System.Threading.Lock" or "System.Threading.Lock/Scope")
+            {
+                return m.HasThis && !m.ExplicitThis && m.CallingConvention == MethodCallingConvention.Default &&
+                    m is not MethodSpecification && !m.HasGenericParameters && PackageAssemblies.IsFramework(PackageAssemblies.Scope(m.DeclaringType)) &&
+                    m.FullName is "System.Void System.Threading.Lock::.ctor()" or
+                        "System.Threading.Lock/Scope System.Threading.Lock::EnterScope()" or
+                        "System.Void System.Threading.Lock/Scope::Dispose()" or
+                        "System.Void System.Threading.Lock::Enter()" or "System.Void System.Threading.Lock::Exit()" or
+                        "System.Boolean System.Threading.Lock::get_IsHeldByCurrentThread()";
+            }
             if (owner == "System.Threading.ReaderWriterLock")
             {
                 return m.HasThis && !m.ExplicitThis && m.CallingConvention == MethodCallingConvention.Default &&
@@ -120,6 +141,22 @@ namespace ManagedILInterpreter
             switch (method.DeclaringType.FullName, method.Name)
             {
                 case ("System.Diagnostics.Debugger", _): result = false; return true;
+                case ("System.Threading.Lock", ".ctor"): result = new GuestLock(method.DeclaringType); return true;
+                case ("System.Threading.Lock", "EnterScope") when target is GuestLock gate:
+                    vm.EnterMonitor(gate);
+                    result = new GuestLockScope(method.ReturnType, gate);
+                    return true;
+                case ("System.Threading.Lock/Scope", "Dispose") when target is GuestLockScope scope:
+                    if (scope.Gate is { } held)
+                    {
+                        vm.ExitMonitor(held);
+                        scope.Gate = null;
+                    }
+                    return true;
+                case ("System.Threading.Lock", "Enter") when target is GuestLock gate: vm.EnterMonitor(gate); return true;
+                case ("System.Threading.Lock", "Exit") when target is GuestLock gate: vm.ExitMonitor(gate); return true;
+                case ("System.Threading.Lock", "get_IsHeldByCurrentThread") when target is GuestLock gate:
+                    result = vm.OwnsMonitor(gate); return true;
                 case ("System.Threading.ReaderWriterLock", ".ctor"): result = new GuestReaderWriterLock(method.DeclaringType); return true;
                 case ("System.Threading.ReaderWriterLock", "get_IsWriterLockHeld") when target is GuestReaderWriterLock check:
                     result = check.Writers != 0; return true;

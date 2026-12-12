@@ -37,6 +37,9 @@ namespace ManagedILInterpreter
         {
             try
             {
+                if (vm.Profile.ValidateOnDemand && PackageAssemblies.IsFramework(PackageAssemblies.Scope(method.DeclaringType)) &&
+                    vm.UnavailableCapability(method.DeclaringType, method))
+                    throw new VmFaultException($"Unavailable framework call '{method.FullName}'.");
                 // Pinning and reading length do not observe the character contents.
                 if (target is string && !(method.DeclaringType.MetadataType == MetadataType.String &&
                     method.Name is "GetPinnableReference" or "get_Length"))
@@ -74,14 +77,16 @@ namespace ManagedILInterpreter
             var owner = OpenName(method.DeclaringType);
             var name = method.Name;
             result = null;
+            if (!construct && method.DeclaringType.Namespace == "System.Xml.Linq")
+                return TryReadXml(vm, method, target, args, out result);
             // A modeled List<T> has already been selected by the binding profile.
             // Avoid probing unrelated BCL families for each loop iteration.
             if (target is BclList && owner == ListName && method.HasThis && !construct &&
                 name is ("get_Count" or "get_Item" or "set_Item" or "Add"))
                 return TryCollections(vm, method, generics, target, args, false, out result);
+            if (!construct && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;
             if (!method.HasThis && !construct && owner is ("System.Math" or "System.MathF"))
             {
-                if (owner == "System.Math" && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;
                 if (TryGeneratedScalar(vm, method, target, args, construct, out result)) return true;
             }
             if (target is BclDelegate callback && name == "Invoke" && method.HasThis && !construct &&
@@ -726,6 +731,10 @@ namespace ManagedILInterpreter
             return OpenName(closedType) switch
             {
                 "System.Object" => true,
+                "System.Xml.Linq.XElement" => value is System.Xml.Linq.XElement && IsLinqXml(closedType),
+                "System.Xml.Linq.XContainer" => value is System.Xml.Linq.XContainer && IsLinqXml(closedType),
+                "System.Xml.Linq.XAttribute" => value is System.Xml.Linq.XAttribute && IsLinqXml(closedType),
+                "System.Xml.Linq.XName" => value is System.Xml.Linq.XName && IsLinqXml(closedType),
                 StrongBoxInterface => value is GuestStrongBox && CapabilityType(closedType, StrongBoxInterface),
                 TaskName => value is GuestTask && TaskContractType(closedType),
                 CancellationTokenName => value is CancellationToken or GuestCancellationToken && IsCancellationToken(closedType),
@@ -904,6 +913,7 @@ namespace ManagedILInterpreter
             {
                 "System.Exception" => new Exception(message),
                 "System.IO.IOException" => new IOException(message),
+                "System.IO.InvalidDataException" => new InvalidDataException(message),
                 "System.InvalidOperationException" => new InvalidOperationException(message),
                 "System.ArgumentException" => new ArgumentException(message),
                 "System.ArgumentNullException" => new ArgumentNullException(message),

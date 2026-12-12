@@ -45,6 +45,7 @@ public sealed partial class IlSession : IDisposable
 
     private static ManagedVm CreateVm(IlSessionOptions options, IlPackage package, IlLimits? limits) =>
         new(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
+            ValidateOnDemand = options.ValidateOnDemand,
             PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
         });
 
