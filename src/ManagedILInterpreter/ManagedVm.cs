@@ -774,15 +774,17 @@ namespace ManagedILInterpreter
                 var receiver = target is VmReference slot ? slot.Value : target;
                 return ((GuestEnum)(receiver ?? throw new NullReferenceException())).Value;
             }
-            if (!member.IsStatic && (target is VmReference objRef ? objRef.Value : target) is GuestObject { Bytes: { } buffer })
+            if (!member.IsStatic && (target is VmReference objRef ? objRef.Value : target) is GuestObject instance)
             {
-                var fieldType = ResolveType(member.FieldType, GenericContext.For(type));
-                return Decode(buffer.AsSpan(MemoryFieldOffset(type, member.Name), MemorySize(fieldType)), fieldType);
-            }
-            if (!member.IsStatic && (target is VmReference address ? address.Value : target) is GuestObject inline &&
-                InlineShape(type) is { } shape && member == shape.Field)
-            {
-                return InlineStorage(inline, shape).GetValue(0);
+                if (instance.Bytes is { } buffer)
+                {
+                    var fieldType = ResolveType(member.FieldType, GenericContext.For(type));
+                    return Decode(buffer.AsSpan(MemoryFieldOffset(type, member.Name), MemorySize(fieldType)), fieldType);
+                }
+                if (instance.TryReadSingle(member, out var stored)) return stored;
+                if (InlineShape(type) is { } shape && member == shape.Field)
+                    return InlineStorage(instance, shape).GetValue(0);
+                target = instance;
             }
             var fields = member.IsStatic ? Initialize(type).Fields : ObjectFields(target);
             var slotField = StorageField(member);
@@ -861,7 +863,7 @@ namespace ManagedILInterpreter
             }
             if (!member.IsStatic && target is VmReference location && location.Value is GuestObject { IsStruct: true } structure)
             {
-                structure.Fields[StorageField(member)] = ConvertValue(value, member.FieldType, GenericContext.For(owner));
+                structure.WriteStructField(StorageField(member), ConvertValue(value, member.FieldType, GenericContext.For(owner)));
                 if (!ReferenceEquals(location.Value, structure)) location.Value = structure;
                 return;
             }

@@ -51,8 +51,50 @@ namespace ManagedILInterpreter
         internal object? FrameworkBase { get; set; }
         public byte[]? Bytes { get; set; }
         internal Array? InlineElements { get; set; }
-        // A derived class and its base can declare different fields with the same name.
-        public Dictionary<FieldDefinition, object?> Fields { get; } = [];
+        // A small value type is copied frequently. Keep the first write inline until
+        // a second field or an API requiring the complete map is used.
+        private Dictionary<FieldDefinition, object?>? fields;
+        private FieldDefinition? first;
+        private object? firstValue;
+        public Dictionary<FieldDefinition, object?> Fields
+        {
+            get
+            {
+                if (fields != null) return fields;
+                fields = [];
+                if (first != null) fields.Add(first, firstValue);
+                first = null;
+                firstValue = null;
+                return fields;
+            }
+        }
+
+        internal bool TryReadSingle(FieldDefinition field, out object? value)
+        {
+            value = firstValue;
+            return field == first;
+        }
+
+        internal void WriteStructField(FieldDefinition field, object? value)
+        {
+            if (fields == null && (first == null || first == field))
+            {
+                first = field;
+                firstValue = value;
+            }
+            else Fields[field] = value;
+        }
+
+        internal bool TryCopySingle(ManagedVm vm, GuestObject destination)
+        {
+            if (fields != null || Bytes != null || InlineElements != null) return false;
+            if (first != null)
+            {
+                var type = vm.ResolveType(first.FieldType, GenericContext.For(Type));
+                destination.WriteStructField(first, type.IsValueType ? vm.Copy(firstValue) : firstValue);
+            }
+            return true;
+        }
         public override string ToString() => Type.FullName;
     }
 
@@ -286,7 +328,7 @@ namespace ManagedILInterpreter
             }
 
             var copy = new GuestObject(source.Type, true);
-            CopyFields(source, copy);
+            if (!source.TryCopySingle(this, copy)) CopyFields(source, copy);
             return copy;
         }
 

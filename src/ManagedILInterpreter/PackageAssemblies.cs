@@ -15,7 +15,8 @@ namespace ManagedILInterpreter
     /// <summary>Cecil never probes the GAC, the application directory or the file system.</summary>
     internal sealed partial class PackageAssemblies : IAssemblyResolver
     {
-        private const string PlatformKey = "B03F5F7F11D50A3A";
+        private static bool PlatformKey(byte[]? token) =>
+            token is [0xb0, 0x3f, 0x5f, 0x7f, 0x11, 0xd5, 0x0a, 0x3a];
         private const string ExpressionLibraryName = "System.Linq.Expressions";
         private readonly System.Reflection.AssemblyName? hostContract;
         private static readonly Version UnspecifiedVersion = new(0, 0, 0, 0);
@@ -218,7 +219,7 @@ namespace ManagedILInterpreter
             && name.PublicKeyToken is not { Length: > 0 };
 
         internal static bool IsFSharp(AssemblyNameReference name) => name.Name == "FSharp.Core" &&
-            PortableHostHex.ToHexString(name.PublicKeyToken ?? []) == PlatformKey;
+            PlatformKey(name.PublicKeyToken);
 
         internal static bool IsFramework(AssemblyNameReference name)
         {
@@ -235,12 +236,15 @@ namespace ManagedILInterpreter
                 return true;
             }
 
-            return (name.Name, PortableHostHex.ToHexString(name.PublicKeyToken ?? [])) switch
+            // Compare the eight token bytes without allocating a hex string for
+            // each type conversion. Preserve the exact name/token combinations.
+            return name.PublicKeyToken switch
             {
-                ("System.Private.CoreLib", "7CEC85D7BEA7798E") or ("mscorlib", "B77A5C561934E089")
-                    or ("netstandard", "CC7B13FFCD2DDD51") or ("WindowsBase", "31BF3856AD364E35") => true,
-                (_, PlatformKey or "B77A5C561934E089" or "CC7B13FFCD2DDD51") => IsFrameworkName(name.Name),
-                _ => false
+                [0x7c, 0xec, 0x85, 0xd7, 0xbe, 0xa7, 0x79, 0x8e] => name.Name == "System.Private.CoreLib",
+                [0x31, 0xbf, 0x38, 0x56, 0xad, 0x36, 0x4e, 0x35] => name.Name == "WindowsBase",
+                [0xb7, 0x7a, 0x5c, 0x56, 0x19, 0x34, 0xe0, 0x89] => name.Name == "mscorlib" || IsFrameworkName(name.Name),
+                [0xcc, 0x7b, 0x13, 0xff, 0xcd, 0x2d, 0xdd, 0x51] => name.Name == "netstandard" || IsFrameworkName(name.Name),
+                var token => PlatformKey(token) && IsFrameworkName(name.Name)
             };
         }
 
