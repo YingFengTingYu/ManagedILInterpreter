@@ -79,9 +79,11 @@ namespace ManagedILInterpreter
                     if (instruction.OpCode.Code is Code.Localloc or Code.Arglist or Code.Jmp or Code.Tail)
                         return null;
                     // Only consider addresses immediately consumed by a direct call.
-                    // At execution time we also require a verified, non-escaping getter.
+                    // Verify the binding at execution before reusing the frame.
                     if (instruction.OpCode.Code is (Code.Ldarga or Code.Ldarga_S or Code.Ldloca or Code.Ldloca_S) &&
-                        instruction.Next is not { OpCode.Code: Code.Call, Operand: MethodDefinition { HasThis: true, Parameters.Count: 0 } })
+                        instruction.Next is not { OpCode.Code: Code.Call, Operand: MethodDefinition { HasThis: true, Parameters.Count: 0 }
+                            or MethodReference { Name: "BigMul", HasThis: false } } &&
+                        !IsComparison(instruction.Next))
                         return null;
                 }
                 var getter = !method.IsStatic && method.DeclaringType.IsValueType &&
@@ -175,6 +177,10 @@ namespace ManagedILInterpreter
                 idle = frame;
             }
         }
+
+        private static bool IsComparison(Instruction? load) =>
+            load is { OpCode.Code: >= Code.Ldarg_0 and <= Code.Ldarg_3,
+                Next: { OpCode.Code: Code.Call, Operand: MethodReference { Name: "CompareTo", HasThis: true } } };
 
         // A boxed scalar is an object reference when the static evaluation-stack type is O.
         // Keeping that distinction makes ceq on two boxes compare identity, while ceq on
@@ -417,7 +423,7 @@ namespace ManagedILInterpreter
                 _ => throw Invalid("Expected an array index of type int32 or native int")
             };
 
-            private void Load(object? value, TypeReference type)
+            private void Load(object? value, TypeReference type, bool resolved = false)
             {
                 // Closed scalar slots are already in evaluation-stack form. Wide
                 // loads still produce a distinct box for value-copy semantics.
@@ -434,7 +440,7 @@ namespace ManagedILInterpreter
                         return;
                     }
                 }
-                type = Vm.ResolveType(type, generics);
+                if (!resolved) type = Vm.ResolveType(type, generics);
                 if (type is FunctionPointerType or PointerType)
                 {
                     stack.Push(value ?? (nint)0);
@@ -497,6 +503,32 @@ namespace ManagedILInterpreter
 
             private object SlotAddressOrRead(object?[] storage, int index, TypeReference type)
             {
+                // Consume the address and argument only when both are exact
+                // Int128 slots and the instance call was bound previously.
+                if (!emitted && stack.Count + 2 <= maxStack && !volatileAccess && IsComparison(next) &&
+                    current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix && storage[index] is Int128 left &&
+                    Vm.ScalarBinding((MethodReference)next!.Next.Operand)?.Op == ScalarOp.Compare)
+                {
+                    int arg = next.OpCode.Code - Code.Ldarg_0;
+                    if (arg < arguments.Length && arguments[arg] is Int128 right &&
+                        WideValue.Kind(type) == WideKind.Signed && WideValue.Kind(ArgType(arg)) == WideKind.Signed &&
+                        Vm.CanFuseCall(3))
+                    {
+                        next = next.Next.Next;
+                        Vm.Tick(); // ldarg
+                        Vm.Tick(); // call
+                        Vm.Tick(); // dispatch
+                        return left.CompareTo(right);
+                    }
+                }
+                if (!emitted && type.MetadataType == MetadataType.Int64 && stack.Count < maxStack && !volatileAccess &&
+                    current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
+                    next is { OpCode.Code: Code.Call, Operand: MethodReference { Name: "BigMul" } site } &&
+                    TryBigMul(site, storage, index, out var high))
+                {
+                    next = next.Next;
+                    return high;
+                }
                 // ldarga/ldloca followed by a proven getter consumes the address
                 // immediately. A branch to the call still uses ordinary dispatch.
                 if (!emitted && stack.Count < maxStack && !volatileAccess && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
@@ -882,6 +914,9 @@ namespace ManagedILInterpreter
                 if (code == Code.Call && !method.HasThis && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
                     method.DeclaringType.Name is "Int128" or "UInt128" && Vm.TryWideOperator(method, stack))
                     return;
+                if (code == Code.Call && !emitted && method is not MethodDefinition &&
+                    current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix && TryScalarCall(method))
+                    return;
                 if ((runtimeAsync != null || filter && ManagedVm.IsRuntimeAsync(Method)) &&
                     code == Code.Call && ManagedBcl.IsRuntimeAsyncIntrinsic(method))
                 {
@@ -960,6 +995,21 @@ namespace ManagedILInterpreter
                 bool writing = code is Code.Stfld or Code.Stsfld;
                 var value = writing ? Pop() : null;
                 var target = isStatic ? null : Pop() ?? throw new NullReferenceException();
+                if (code is Code.Ldfld or Code.Stfld or Code.Ldsfld && !emitted)
+                {
+                    if (field is FieldDefinition direct && direct.IsStatic == isStatic &&
+                        Vm.TryDirectField(direct, target, writing, ref value, out var resolved))
+                    {
+                        if (!writing) Load(value, resolved!, resolved: true);
+                        return;
+                    }
+                    if (code == Code.Ldfld && target is ManagedBcl.GuestTuple tuple &&
+                        ManagedBcl.DirectTupleIndex(field, tuple) is int index)
+                    {
+                        Load(tuple.GetItem(index), tuple.Fields[index]);
+                        return;
+                    }
+                }
                 if (target is VmPointer block)
                 {
                     var owner = Vm.ResolveType(field.DeclaringType, generics);

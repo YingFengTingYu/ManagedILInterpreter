@@ -31,6 +31,93 @@ public static class Rules
 
     public static int WideOverflow(int x) => checked((int)((Int128)x + 1));
 
+    private static long Product(long x, long y)
+    {
+        long high = Math.BigMul(x, y, out long low);
+        return high ^ low;
+    }
+
+    private static int CompareWide(Int128 left, Int128 right) => left.CompareTo(right);
+
+    public static int ScalarLoop(int count)
+    {
+        long total = 17;
+        for (int i = 0; i < count; i++)
+        {
+            long bits = Product(total, 6364136223846793005L);
+            var (q, r) = long.DivRem(bits, 257);
+            total = unchecked(q ^ (Math.Abs(r) << 48) ^ CompareWide(bits, total) ^ i);
+        }
+        return unchecked((int)total ^ (int)(total >> 32));
+    }
+
+    public static int ScalarCalls(int x, int y)
+    {
+        unchecked
+        {
+            long left = ((long)x << 32) | (uint)y;
+            long right = ((long)y << 32) | ((uint)x | 1);
+            long product = Product(left, right);
+            var (q, r) = long.DivRem(left, (long)y * 2 + 3);
+            long sign = Math.Abs(r);
+            ulong bits = BitConverter.DoubleToUInt64Bits(x / 7.0);
+            Int128 signed = left;
+            int order = signed.CompareTo((Int128)right);
+            UInt128 numerator = UInt128.MaxValue - bits;
+            UInt128 divisor = (ulong)right;
+            var pair = UInt128.DivRem(numerator, divisor);
+            var saved = pair;
+            pair.Quotient += 1;
+            if (saved.Quotient != numerator / divisor || pair.Quotient == saved.Quotient)
+                return -1;
+            var result = product ^ q ^ sign ^ (long)bits ^ (long)(ulong)pair.Remainder ^
+                (long)(ulong)(saved.Quotient >> 64);
+            return (int)result ^ (int)(result >> 32) ^ order;
+        }
+    }
+
+    public static int ScalarFailure(int mode)
+    {
+        long divisor = mode == 1 ? 0 : mode == 2 ? -1 : 3;
+        UInt128 wide = mode is 4 or 5 ? (UInt128)0 : (UInt128)3;
+        try
+        {
+            var (q, r) = long.DivRem(long.MinValue, divisor);
+            var magnitude = Math.Abs(mode == 3 ? long.MinValue : r);
+            if (mode != 5) return unchecked((int)(UInt128.MaxValue / wide) ^ (int)q ^ (int)magnitude);
+            return (int)UInt128.DivRem(UInt128.MaxValue, wide).Remainder;
+        }
+        catch (DivideByZeroException) { return -11; }
+        catch (OverflowException) { return -22; }
+    }
+
+    private class Container
+    {
+        internal Counter Cell;
+        internal int[] Data;
+        internal static Counter Global;
+    }
+
+    private sealed class Child : Container { }
+
+    public static int FieldCopies(int seed)
+    {
+        var first = new Container { Cell = new(seed), Data = [seed, 3] };
+        var second = new Container();
+        var child = new Child();
+        var previous = second.Cell;
+        second.Cell = first.Cell;
+        Container.Global = first.Cell;
+        first.Cell.Bump();
+        child.Cell = first.Cell;
+        second.Data = first.Data;
+        second.Data[0]++;
+        var saved = Container.Global;
+        Container.Global.Bump();
+        return unchecked((int)(first.Cell.Value + 3 * second.Cell.Value + 7 * child.Cell.Value +
+            13 * Container.Global.Value + 17 * saved.Value + previous.Value) + first.Data[0]);
+    }
+
     private static class Numeric
     {
         internal static Int128 Threshold;

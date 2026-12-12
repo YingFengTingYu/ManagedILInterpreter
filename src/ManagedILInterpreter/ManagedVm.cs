@@ -297,6 +297,9 @@ namespace ManagedILInterpreter
                     ManagedBcl.IsInvocationListEnumerator(owner) || ManagedBcl.IsArgumentIterator(owner)
                         ? target : receiver, values, false, out var result))
             {
+                if (!virtualCall && constrained == null && reflectedDefinition == null && exact == null &&
+                    declared == null && ReferenceEquals(owner, method.DeclaringType))
+                    RememberScalarSite(method);
                 return result;
             }
 
@@ -431,14 +434,13 @@ namespace ManagedILInterpreter
         {
             result = null;
             if (!directCalls.TryGetValue(method, out var cache) || cache?.ScalarField is not { } field ||
-                method.IsConstructor != construct || depth >= limits.MaximumCallDepth ||
+                method.IsConstructor != construct ||
                 !initializedTypes.ContainsKey(method.DeclaringType)) return false;
 
             // After ldarga/ldloca: call, dispatch, ldarg.0, ldfld, ret.
             // After newobj: dispatch, ldarg.0, ldarg.1, stfld, ret.
             const int cost = 5;
-            if (instructions > limits.MaximumInstructions - cost || (instructions & BudgetCheckMask) + cost > BudgetCheckMask ||
-                !PortableHostUtilities.TryEnsureSufficientExecutionStack()) return false;
+            if (!CanFuseCall(cost)) return false;
             WideValue word;
             if (construct)
             {
@@ -814,6 +816,36 @@ namespace ManagedILInterpreter
             throw new VmFaultException($"Missing guest field '{field.FullName}'.");
         }
 
+        // Cache only the metadata of closed FieldDefs, never a receiver or a
+        // value. A missing entry still needs initialization and default storage.
+        private readonly Dictionary<FieldDefinition, TypeReference?> directFields = [];
+
+        internal bool TryDirectField(FieldDefinition field, object? target, bool write,
+            ref object? value, out TypeReference? type)
+        {
+            var owner = field.DeclaringType;
+            if (!directFields.TryGetValue(field, out type))
+            {
+                if (directFields.Count >= 2048 || !assemblies.IsFixedImage(owner.Module)) return false;
+                if (!owner.HasGenericParameters && !owner.IsExplicitLayout && !owner.IsEnum &&
+                    (field.IsStatic || !owner.IsValueType) && !field.IsLiteral && !field.HasConstant &&
+                    field.RVA == 0 && !field.FieldType.ContainsGenericParameter &&
+                    !PackageAssemblies.IsFramework(owner.Module.Assembly.Name) && FindGuestType(owner) == owner)
+                    type = ResolveType(field.FieldType, GenericContext.Empty);
+                directFields.Add(field, type);
+            }
+            if (type == null) return false;
+            if (field.IsStatic)
+                return !write && target == null && initializedTypes.TryGetValue(owner, out var state) &&
+                    state.Fields.TryGetValue(field, out value);
+
+            if (target is not GuestObject { IsStruct: false, Bytes: null } instance || instance.Type != owner)
+                return false;
+            if (!write) return instance.Fields.TryGetValue(field, out value);
+            instance.Fields[field] = ConvertValue(PublishString(value), type, GenericContext.Empty);
+            return true;
+        }
+
         public object? ReadField(FieldReference field, GenericContext generics, object? target)
         {
             var owner = ResolveType(field.DeclaringType, generics);
@@ -982,6 +1014,7 @@ namespace ManagedILInterpreter
             validation.Clear();
             memberRefs.Clear();
             genericFields.Clear();
+            directFields.Clear();
             fixedDispatch.Clear();
             ManagedBcl.ReleaseArrayPools(this);
             ReleaseMemory();
@@ -992,6 +1025,7 @@ namespace ManagedILInterpreter
             directCalls.Clear();
             scalarSignatures.Clear();
             wideOperators.Clear();
+            scalarSites.Clear();
             scopedStatics.Clear();
             reflectedTypeRoots.Clear();
             ReflectedTypes.Clear();

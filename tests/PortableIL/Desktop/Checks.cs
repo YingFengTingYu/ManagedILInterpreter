@@ -12,11 +12,14 @@ internal static class Checks
         int[] edges = [int.MinValue, -101, -1, 0, 1, 31, 32, 99, int.MaxValue];
         foreach (int a in edges)
         {
+            if (Invoke(vm, nameof(Rules.FieldCopies), a) != Rules.FieldCopies(a))
+                throw new Exception("Cached field initialization, copy, inheritance or writeback mismatch");
             if (Invoke(vm, nameof(Rules.StructAliases), a) != Rules.StructAliases(a))
                 throw new Exception("Recursive struct calls, box identity or scalar copy mismatch");
             foreach (int b in edges)
             {
                 if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
+                    Invoke(vm, nameof(Rules.ScalarCalls), a, b) != Rules.ScalarCalls(a, b) ||
                     Invoke(vm, nameof(Rules.Wide), a, b) != Rules.Wide(a, b) ||
                     Invoke(vm, nameof(Rules.WideMix), a, b) != Rules.WideMix(a, b) ||
                     Invoke(vm, nameof(Rules.WideCast), a, b) != Rules.WideCast(a, b) ||
@@ -29,7 +32,14 @@ internal static class Checks
             if (Invoke(vm, nameof(Rules.WideCatch), input) != Rules.WideCatch(input))
                 throw new Exception("Checked conversion or exception propagation mismatch");
 
-        CheckStructLimits(vm, package);
+        foreach (int mode in new[] { 0, 1, 2, 3, 4, 5, 0 })
+            if (Invoke(vm, nameof(Rules.ScalarFailure), mode) != Rules.ScalarFailure(mode))
+                throw new Exception("Cached scalar exception or recovery mismatch at " + mode);
+        CheckLoopLimits(vm, package, nameof(Rules.StructLoop), Rules.StructLoop, ".get_Raw ", "..ctor ");
+        CheckLoopLimits(vm, package, nameof(Rules.ScalarLoop), Rules.ScalarLoop, ".Product ", ".CompareWide ");
+        using var structDepth = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 2));
+        for (int n = 0; n < 3; n++) Invoke(structDepth, nameof(Rules.StructLoop), 0);
+        ExpectFailure(() => Invoke(structDepth, nameof(Rules.StructLoop), 1), "depth");
         using var numeric = IlSession.Load(package, new IlLimits(128, TimeSpan.FromSeconds(10)));
         int cold = Invoke(numeric, nameof(Rules.WideLoop), 1);
         var cost = numeric.LastInstructionCount;
@@ -86,38 +96,33 @@ internal static class Checks
         Console.WriteLine("PASS integer parity, fallback, dispatch, initializers, budgets and guest stack");
     }
 
-    private static void CheckStructLimits(IlSession vm, IlPackage package)
+    private static void CheckLoopLimits(IlSession vm, IlPackage package, string loop, Func<int, int> direct,
+        params string[] expectedFrames)
     {
-        const string loop = nameof(Rules.StructLoop);
         int one = Invoke(vm, loop, 1);
         long first = vm.LastInstructionCount;
         int two = Invoke(vm, loop, 2);
         long second = vm.LastInstructionCount;
-        if (one != Rules.StructLoop(1) || two != Rules.StructLoop(2) || second <= first)
-            throw new Exception("Invalid struct loop cost");
+        if (one != direct(1) || two != direct(2) || second <= first)
+            throw new Exception($"Invalid {loop} cost");
 
         // Exhaust the budget at each instruction of one more loop iteration.
-        // Warming the methods first exercises cached constructors and getters.
-        bool getter = false, constructor = false;
+        // Warm the method before each failure to exercise the cached bindings.
+        var missing = new HashSet<string>(expectedFrames);
         for (long limit = first; limit < second; limit++)
         {
             using var bounded = IlSession.Load(package, new IlLimits(limit, TimeSpan.FromSeconds(10)));
             for (int n = 0; n < 2; n++)
                 if (Invoke(bounded, loop, 1) != one || bounded.LastInstructionCount != first)
-                    throw new Exception("Struct instruction count changed after warmup");
+                    throw new Exception($"{loop} instruction count changed after warmup");
             var failure = ExpectFailure(() => Invoke(bounded, loop, 2), "instructions");
             string trace = IlSession.GetGuestStackTrace(failure) ?? "";
-            getter |= trace.Contains(".get_Raw ");
-            constructor |= trace.Contains("..ctor ");
-            if (bounded.LastInstructionCount != limit + 1 || !trace.Contains(".StructLoop ") ||
+            missing.RemoveWhere(trace.Contains);
+            if (bounded.LastInstructionCount != limit + 1 || !trace.Contains("." + loop + " ") ||
                 Invoke(bounded, loop, 1) != one)
-                throw new Exception($"Struct budget or recovery mismatch at {limit} {trace}");
+                throw new Exception($"{loop} budget or recovery mismatch at {limit} {trace}");
         }
-        if (!getter || !constructor) throw new Exception("Missing constructor or getter in budget traces");
-
-        using var shallow = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 2));
-        for (int n = 0; n < 3; n++) Invoke(shallow, loop, 0);
-        ExpectFailure(() => Invoke(shallow, loop, 1), "depth");
+        if (missing.Count != 0) throw new Exception("Missing budget frames " + string.Join(", ", missing));
     }
 
     private static Exception ExpectFailure(Action test, string text)

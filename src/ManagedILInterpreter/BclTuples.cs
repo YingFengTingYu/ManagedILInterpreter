@@ -99,6 +99,18 @@ namespace ManagedILInterpreter
             _ => -1
         };
 
+        // For a closed tuple and its matching !N field the receiver already
+        // carries the substituted type. Open or malformed sites use TupleField.
+        internal static int? DirectTupleIndex(FieldReference field, GuestTuple tuple)
+        {
+            if (field.FieldType is not GenericParameter { Type: GenericParameterType.Type } parameter ||
+                field.DeclaringType is not GenericInstanceType owner || owner.ContainsGenericParameter)
+                return null;
+            int index = TupleFieldIndex(field.Name);
+            return (uint)index < (uint)tuple.Fields.Length && parameter.Position == index &&
+                Matches(owner, tuple.Type) ? index : null;
+        }
+
         internal static bool TupleField(ManagedVm vm, TypeReference owner, FieldReference field, object? receiver,
             bool write, ref object? value)
         {
