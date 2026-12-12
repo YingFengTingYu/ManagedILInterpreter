@@ -42,12 +42,9 @@ $results = foreach ($i in 1..$Rounds) {
         $log = "$out/$name-$i.log"
         dotnet "$out/$name/HeadlessHost.dll" $snapshotPath race $Ticks $target *> $log
         if ($LASTEXITCODE) { throw "Replay failed. See $log" }
-        $stats = & "$PSScriptRoot/summarize.ps1" -Log $log | Select-Object -Last 1
-        $ticksAndCounts = @(Get-Content -LiteralPath $log | Where-Object { $_ -match '^\s*Tick tick=' } |
-            ForEach-Object { $_ -replace ' CLR=.*? instructions=', ' ' -replace ' allocated=.*', '' })
-        if ($ticksAndCounts.Count -ne $Ticks) { throw "Unexpected tick count in $log" }
-        if ($null -eq $reference) { $reference = $ticksAndCounts }
-        elseif (Compare-Object $reference $ticksAndCounts) { throw "Checksum or instruction count changed in $log" }
+        $stats = & "$PSScriptRoot/summarize.ps1" -Log $log -ReferenceLog $reference | Select-Object -Last 1
+        if ($stats.Ticks -ne "1-$Ticks") { throw "Unexpected tick count in $log" }
+        if ($null -eq $reference) { $reference = $log }
         Write-Host "$name round $i   $($stats.IlMedianMs) ms   $($stats.MeanAllocatedMB) MB"
         [pscustomobject]@{ Name = $name; Time = $stats.IlMedianMs; Allocation = $stats.MeanAllocatedMB }
     }
