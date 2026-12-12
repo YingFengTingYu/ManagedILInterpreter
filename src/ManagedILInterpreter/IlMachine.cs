@@ -103,7 +103,7 @@ namespace ManagedILInterpreter
                 // Keep Int32Plan dispatch and non-value signatures on the normal path.
                 if (method.IsStatic && !method.HasThis && !method.ExplicitThis && method.Parameters.Count != 0 &&
                     method.CallingConvention == MethodCallingConvention.Default &&
-                    method.ReturnType.MetadataType != MetadataType.Int32 && method.Parameters.All(p =>
+                    !Int32Plan.HasSignature(method) && method.Parameters.All(p =>
                         p.ParameterType is TypeDefinition { IsValueType: true, IsEnum: false, IsExplicitLayout: false } ||
                         WideValue.Kind(p.ParameterType) is WideKind.Signed or WideKind.Unsigned))
                     cache.stackParameters = method.Parameters.Select(p => WideValue.Kind(p.ParameterType)).ToArray();
@@ -256,6 +256,15 @@ namespace ManagedILInterpreter
             internal void RestartFromStack(EvaluationStack source, WideKind[] kinds, bool numeric)
             {
                 stackReturn = true;
+                // A body that needs addressable argument slots can still take
+                // exact numeric operands directly. Box once per independent slot.
+                if (!numeric && kinds[0] != WideKind.None && source.TryTakeWide(kinds, out var words, out int slot))
+                {
+                    for (int i = 0; i < arguments.Length; i++)
+                        arguments[i] = words[slot + i].Box(kinds[i]);
+                    StartBody(Method.Body);
+                    return;
+                }
                 // Preserve IL pop order, then convert parameters left to right.
                 // WidePlan immediately transfers exact arguments into value slots.
                 for (int i = arguments.Length - 1; i >= 0; i--)

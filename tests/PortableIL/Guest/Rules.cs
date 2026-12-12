@@ -207,6 +207,7 @@ public static class Rules
         unchecked((a ^ (Int128)b) + (c * (Int128)d) + (e ^ (f >> 1)));
     private static long Narrow(Int128 value) => unchecked((long)value);
     private static bool Negative(Int128 value) => value < 0;
+    private static int Fold(Int128 value) => unchecked((int)(value ^ (value >> 64)));
 
     public static int StackWide(int x, int y)
     {
@@ -220,7 +221,7 @@ public static class Rules
             object same = left;
             object right = saved;
             if (!ReferenceEquals(left, same) || ReferenceEquals(left, right)) return -1;
-            return (int)(Narrow(result) ^ Narrow((Int128)left >> 64)) ^ (Negative(result) ? 17 : 31);
+            return (int)(Narrow(result) ^ Narrow((Int128)left >> 64)) ^ (Negative(result) ? 17 : 31) ^ Fold(a);
         }
     }
 
