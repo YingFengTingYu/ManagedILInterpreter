@@ -10,6 +10,18 @@ dotnet add package ManagedILInterpreter --version 0.1.0
 
 The [headless WindEngine and Flipside checks](tests/HeadlessCore/README.md) compare interpreted resource loading, fixed-point physics and race checksums with direct CLR execution.
 
+## Host targets in this checkout
+
+The default build and package target .NET 10. To produce a local package containing both the .NET 10 and .NET Standard 2.0 implementations, run this command from the repository root.
+
+```sh
+dotnet pack src/ManagedILInterpreter -c Release -p:PortablePackage=true -o artifacts/feed
+```
+
+Both implementations share the interpreter and guest API bindings. The portable build supplies adapters for older host APIs, including wide arithmetic and compression. The [compatibility tests](tests/TargetCompatibility/README.md) check guest results on each host. Compressed bytes may differ.
+
+The [Windows Phone 7 experiment](tests/PortableIL/README.md) builds a separate, verifiable integer interpreter for a small subset of modern DLLs. The [phone probes](tests/WindowsPhone/README.md) cover metadata and host services. The full interpreter and the headless race require a desktop host in these tests.
+
 ## Call a guest method
 
 Build this class in a library named `Guest.dll`:
