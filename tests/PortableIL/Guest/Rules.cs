@@ -91,6 +91,37 @@ public static class Rules
 
     private static Unit Combine(Unit a, Unit b) => new(unchecked((a.Raw ^ b.Raw) + (a.Raw << 2)));
 
+    private struct Word(UInt128 bits)
+    {
+        internal UInt128 Bits { get; set; } = bits;
+    }
+
+    private static Word RoundTripWord(Word a, Word b)
+    {
+        if (b.Bits == (UInt128)0) return a;
+        var inner = RoundTripWord(new Word(a.Bits + 1), new Word(b.Bits - 1));
+        return new Word(inner.Bits ^ a.Bits);
+    }
+
+    public static int StructAliases(int seed)
+    {
+        unchecked
+        {
+            Word source = new((UInt128)(long)seed);
+            var value = RoundTripWord(source, new Word(3));
+            var saved = value;
+            object box = saved;
+            object left = saved.Bits;
+            object right = saved.Bits;
+            if (ReferenceEquals(left, right)) return -1;
+            value.Bits += 17;
+            var copy = (Word)box;
+            copy.Bits += 31;
+            return (int)(uint)(source.Bits ^ (value.Bits << 3) ^ (saved.Bits << 9) ^
+                (copy.Bits << 15) ^ (((Word)box).Bits >> 64));
+        }
+    }
+
     public static int StructLoop(int count)
     {
         Unit value = new(17);

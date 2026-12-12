@@ -87,8 +87,30 @@ namespace ManagedILInterpreter
         // a second field or an API requiring the complete map is used.
         private object? fieldStorage; // null, the first FieldDefinition, or a full field map
         private object? firstValue;
+        // A box exposed to the guest can be mutated by unbox. Only share this
+        // private immutable value, and materialize a fresh box at each exit.
+        private sealed class ScalarValue(WideKind kind, WideValue word)
+        {
+            internal WideValue Word => word;
+            internal object Box() => word.Box(kind);
+        }
+        internal GuestObject(FieldDefinition field, WideKind kind, WideValue word)
+            : this(field.DeclaringType, true)
+        {
+            fieldStorage = field;
+            firstValue = new ScalarValue(kind, word);
+        }
+        private object? ReadSingle() => firstValue is ScalarValue scalar ? scalar.Box() : firstValue;
+        internal bool TryReadScalar(FieldDefinition field, WideKind kind, out WideValue word)
+        {
+            word = default;
+            if (fieldStorage != field) return false;
+            if (firstValue is not ScalarValue scalar) return WideValue.TryRead(firstValue, kind, out word);
+            word = scalar.Word;
+            return true;
+        }
         internal bool HasSingleScalar => extra == null && fieldStorage is FieldDefinition &&
-            firstValue is int or long or float or double or Int128 or UInt128;
+            firstValue is int or long or float or double or Int128 or UInt128 or ScalarValue;
 
         public Dictionary<FieldDefinition, object?> Fields
         {
@@ -96,7 +118,7 @@ namespace ManagedILInterpreter
             {
                 if (fieldStorage is Dictionary<FieldDefinition, object?> map) return map;
                 var fields = new Dictionary<FieldDefinition, object?>();
-                if (fieldStorage is FieldDefinition first) fields.Add(first, firstValue);
+                if (fieldStorage is FieldDefinition first) fields.Add(first, ReadSingle());
                 fieldStorage = fields;
                 firstValue = null;
                 return fields;
@@ -105,8 +127,9 @@ namespace ManagedILInterpreter
 
         internal bool TryReadSingle(FieldDefinition field, out object? value)
         {
-            value = firstValue;
-            return ReferenceEquals(field, fieldStorage);
+            bool found = ReferenceEquals(field, fieldStorage);
+            value = found ? ReadSingle() : null;
+            return found;
         }
 
         internal void WriteStructField(FieldDefinition field, object? value)
@@ -124,6 +147,11 @@ namespace ManagedILInterpreter
             if (fieldStorage is Dictionary<FieldDefinition, object?> || Bytes != null || InlineElements != null) return false;
             if (fieldStorage is FieldDefinition first)
             {
+                if (firstValue is ScalarValue)
+                {
+                    destination.WriteStructField(first, firstValue);
+                    return true;
+                }
                 var type = vm.ResolveType(first.FieldType, GenericContext.For(Type));
                 destination.WriteStructField(first, type.IsValueType ? vm.Copy(firstValue) : firstValue);
             }

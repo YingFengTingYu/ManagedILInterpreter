@@ -62,10 +62,12 @@ namespace ManagedILInterpreter
             or ushort or int or uint or long or ulong or float or double ? PublishString(value) :
             throw new InvalidCastException($"A mod cannot pass '{value.GetType().Name}' across the game boundary.");
 
+        private const int BudgetCheckMask = 255;
+
         [MethodImplAttribute(MethodImplOptions.AggressiveInlining)]
         public void Tick()
         {
-            if (++instructions > limits.MaximumInstructions || (instructions & 255) == 0)
+            if (++instructions > limits.MaximumInstructions || (instructions & BudgetCheckMask) == 0)
                 CheckBudget();
         }
 
@@ -404,6 +406,51 @@ namespace ManagedILInterpreter
 
         internal bool HasCachedBody(MethodDefinition method) =>
             directCalls.TryGetValue(method, out var cache) && cache != null;
+
+        internal bool TryStackCall(MethodDefinition method, Stack<object?> stack, out object? result)
+        {
+            result = null;
+            if (!directCalls.TryGetValue(method, out var cache) || cache is not { CanTakeStack: true } ||
+                depth >= limits.MaximumCallDepth || stack.Count < method.Parameters.Count ||
+                !initializedTypes.ContainsKey(method.DeclaringType)) return false;
+            CheckHostStack();
+            depth++;
+            try
+            {
+                Tick();
+                result = cache.ExecuteStack(this, stack);
+                return true;
+            }
+            finally { depth--; }
+        }
+
+        // Only fixed, validated bodies with no calls, locals or exceptional
+        // operations qualify. Leave every possible budget failure to the real
+        // frame so that the failing instruction and its guest trace are exact.
+        internal bool TryScalarAccess(MethodDefinition method, object? input, bool construct, out object? result)
+        {
+            result = null;
+            if (!directCalls.TryGetValue(method, out var cache) || cache?.ScalarField is not { } field ||
+                method.IsConstructor != construct || depth >= limits.MaximumCallDepth ||
+                !initializedTypes.ContainsKey(method.DeclaringType)) return false;
+
+            // After ldarga/ldloca: call, dispatch, ldarg.0, ldfld, ret.
+            // After newobj: dispatch, ldarg.0, ldarg.1, stfld, ret.
+            const int cost = 5;
+            if (instructions > limits.MaximumInstructions - cost || (instructions & BudgetCheckMask) + cost > BudgetCheckMask ||
+                !PortableHostUtilities.TryEnsureSufficientExecutionStack()) return false;
+            WideValue word;
+            if (construct)
+            {
+                if (!WideValue.TryRead(input, cache.ScalarKind, out word)) return false;
+            }
+            else if (input is not GuestObject { IsStruct: true } item || item.Type != method.DeclaringType ||
+                !item.TryReadScalar(field, cache.ScalarKind, out word)) return false;
+
+            instructions += cost;
+            result = construct ? new GuestObject(field, cache.ScalarKind, word) : word.Box(cache.ScalarKind);
+            return true;
+        }
 
         private readonly Dictionary<MethodReference, string> scalarSignatures = [];
 

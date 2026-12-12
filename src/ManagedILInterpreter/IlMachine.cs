@@ -63,6 +63,10 @@ namespace ManagedILInterpreter
             private Frame? idle;
             internal bool HasIdleWideFrame => wide != null && idle != null;
             internal bool ReadsFieldOnly { get; private init; }
+            internal FieldDefinition? ScalarField { get; private init; }
+            internal WideKind ScalarKind { get; private init; }
+            private WideKind[]? stackParameters;
+            internal bool CanTakeStack => idle != null && stackParameters != null;
 
             internal static FrameCache? Create(ManagedVm vm, MethodDefinition method)
             {
@@ -80,16 +84,54 @@ namespace ManagedILInterpreter
                         instruction.Next is not { OpCode.Code: Code.Call, Operand: MethodDefinition { HasThis: true, Parameters.Count: 0 } })
                         return null;
                 }
-                return new FrameCache(WidePlan.Create(vm, method))
+                var getter = !method.IsStatic && method.DeclaringType.IsValueType &&
+                    method.Parameters.Count == 0 && method.ReturnType.IsValueType &&
+                    body.Instructions is [
+                        { OpCode.Code: Code.Ldarg_0 },
+                        { OpCode.Code: Code.Ldfld, Operand: FieldDefinition { IsStatic: false } field },
+                        { OpCode.Code: Code.Ret }] && field.DeclaringType == method.DeclaringType &&
+                    field.FieldType == method.ReturnType;
+                var scalar = ScalarAccess(method, getter);
+                var cache = new FrameCache(WidePlan.Create(vm, method))
                 {
-                    ReadsFieldOnly = !method.IsStatic && method.DeclaringType.IsValueType &&
-                        method.Parameters.Count == 0 && method.ReturnType.IsValueType &&
-                        body.Instructions is [
-                            { OpCode.Code: Code.Ldarg_0 },
-                            { OpCode.Code: Code.Ldfld, Operand: FieldDefinition { IsStatic: false } field },
-                            { OpCode.Code: Code.Ret }] && field.DeclaringType == method.DeclaringType &&
-                        field.FieldType == method.ReturnType
+                    ReadsFieldOnly = getter,
+                    ScalarField = scalar,
+                    ScalarKind = scalar == null ? WideKind.None : WideValue.Kind(scalar.FieldType)
                 };
+                // Keep Int32Plan dispatch and non-value signatures on the normal path.
+                if (method.IsStatic && !method.HasThis && !method.ExplicitThis && method.Parameters.Count != 0 &&
+                    method.CallingConvention == MethodCallingConvention.Default &&
+                    method.ReturnType.MetadataType != MetadataType.Int32 && method.Parameters.All(p =>
+                        p.ParameterType is TypeDefinition { IsValueType: true, IsEnum: false, IsExplicitLayout: false } ||
+                        WideValue.Kind(p.ParameterType) is WideKind.Signed or WideKind.Unsigned))
+                    cache.stackParameters = method.Parameters.Select(p => WideValue.Kind(p.ParameterType)).ToArray();
+                return cache;
+            }
+
+            private static FieldDefinition? ScalarAccess(MethodDefinition method, bool getter)
+            {
+                var owner = method.DeclaringType;
+                if (!method.HasThis || method.IsStatic || method.ExplicitThis || method.Body.HasVariables ||
+                    method.CallingConvention != MethodCallingConvention.Default ||
+                    !owner.IsValueType || owner.IsEnum || owner.IsExplicitLayout || method.IsSynchronized)
+                    return null;
+
+                FieldDefinition field;
+                if (getter && !method.IsConstructor)
+                    field = (FieldDefinition)method.Body.Instructions[1].Operand;
+                else if (method.IsConstructor && method.Name == ".ctor" && method.ReturnType.MetadataType == MetadataType.Void &&
+                    method.Parameters.Count == 1 && method.Body.Instructions is [
+                        { OpCode.Code: Code.Ldarg_0 }, { OpCode.Code: Code.Ldarg_1 },
+                        { OpCode.Code: Code.Stfld, Operand: FieldDefinition { IsStatic: false } output },
+                        { OpCode.Code: Code.Ret }] && output.DeclaringType == owner &&
+                    output.FieldType == method.Parameters[0].ParameterType)
+                    field = output;
+                else return null;
+
+                return !field.IsLiteral && !field.HasConstant && field.RVA == 0 &&
+                    WideValue.Kind(field.FieldType) is (WideKind.Signed or WideKind.Unsigned) &&
+                    !owner.CustomAttributes.Any(a => a.AttributeType.Name == "InlineArrayAttribute")
+                    ? field : null;
             }
 
             internal object? Execute(ManagedVm vm, MethodDefinition method, object? target, object?[] args)
@@ -102,6 +144,20 @@ namespace ManagedILInterpreter
                 else
                     frame.Restart(target, args, plan != null);
 
+                return Run(frame, plan);
+            }
+
+            internal object? ExecuteStack(ManagedVm vm, Stack<object?> stack)
+            {
+                var frame = idle!;
+                idle = null;
+                var plan = vm.CanEnterWideCall ? wide : null;
+                frame.RestartFromStack(stack, stackParameters!, plan != null);
+                return Run(frame, plan);
+            }
+
+            private object? Run(Frame frame, WidePlan? plan)
+            {
                 // Exceptions discard the frame with all its unwinding state.
                 var value = frame.Run(wide: plan);
                 if (!frame.Reusable) return value;
@@ -179,6 +235,26 @@ namespace ManagedILInterpreter
             {
                 if (Method.HasThis) arguments[0] = target;
                 if (args.Length != 0) args.CopyTo(arguments, Method.HasThis ? 1 : 0);
+                if (!numeric) StartBody(Method.Body);
+            }
+
+            internal void RestartFromStack(Stack<object?> source, WideKind[] kinds, bool numeric)
+            {
+                // Preserve IL pop order, then convert parameters left to right.
+                // WidePlan immediately transfers exact arguments into value slots.
+                for (int i = arguments.Length - 1; i >= 0; i--)
+                    arguments[i] = Unwrap(Vm.PublishedString(source.Pop()));
+                for (int i = 0; i < arguments.Length; i++)
+                {
+                    var item = arguments[i];
+                    var type = Method.Parameters[i].ParameterType;
+                    if (kinds[i] != WideKind.None && WideValue.TryRead(item, kinds[i], out var word))
+                        arguments[i] = numeric ? item : word.Box(kinds[i]);
+                    else if (item is GuestObject { IsStruct: true } value && value.Type == type)
+                        arguments[i] = Vm.Copy(value);
+                    else
+                        arguments[i] = Vm.ConvertValue(item, type, GenericContext.Empty);
+                }
                 if (!numeric) StartBody(Method.Body);
             }
 
@@ -419,8 +495,17 @@ namespace ManagedILInterpreter
             private void StoreLocal(int index) =>
                 locals[index] = Vm.ConvertValue(Pop(), Method.Body.Variables[index].VariableType, generics);
 
-            private VmReference SlotAddress(object?[] storage, int index, TypeReference type)
+            private object SlotAddressOrRead(object?[] storage, int index, TypeReference type)
             {
+                // ldarga/ldloca followed by a proven getter consumes the address
+                // immediately. A branch to the call still uses ordinary dispatch.
+                if (!emitted && stack.Count < maxStack && !volatileAccess && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
+                    next is { OpCode.Code: Code.Call, Operand: MethodDefinition read } &&
+                    read.DeclaringType == type && Vm.TryScalarAccess(read, storage[index], false, out var value))
+                {
+                    next = next.Next;
+                    return value!;
+                }
                 if (Reusable && next?.Operand is MethodDefinition getter && Vm.IsDirectFieldRead(getter))
                 {
                     addresses ??= new VmReference?[arguments.Length + locals.Length];
@@ -497,7 +582,7 @@ namespace ManagedILInterpreter
                     case Code.Ldarga_S:
                         {
                             int index = ArgumentIndex(instruction);
-                            stack.Push(SlotAddress(arguments, index, ArgType(index)));
+                            stack.Push(SlotAddressOrRead(arguments, index, ArgType(index)));
                             return;
                         }
                     case Code.Ldloc_0:
@@ -516,7 +601,7 @@ namespace ManagedILInterpreter
                     case Code.Ldloca_S:
                         {
                             var variable = (VariableDefinition)operand;
-                            stack.Push(SlotAddress(locals, variable.Index, variable.VariableType));
+                            stack.Push(SlotAddressOrRead(locals, variable.Index, variable.VariableType));
                             return;
                         }
                     case Code.Br: case Code.Br_S: next = (Instruction)operand; return;
@@ -786,6 +871,14 @@ namespace ManagedILInterpreter
 
             private void Call(MethodReference method, Code code)
             {
+                if (code == Code.Newobj && !emitted && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
+                    method is MethodDefinition ctor && stack.TryPeek(out var argument) &&
+                    Vm.TryScalarAccess(ctor, argument, true, out var instance))
+                {
+                    stack.Pop();
+                    stack.Push(instance);
+                    return;
+                }
                 if (code == Code.Call && !method.HasThis && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
                     method.DeclaringType.Name is "Int128" or "UInt128" && Vm.TryWideOperator(method, stack))
                     return;
@@ -793,6 +886,13 @@ namespace ManagedILInterpreter
                     code == Code.Call && ManagedBcl.IsRuntimeAsyncIntrinsic(method))
                 {
                     AwaitRuntimeCall(method);
+                    return;
+                }
+                if (code == Code.Call && !emitted && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
+                    method is MethodDefinition { IsStatic: true } callee &&
+                    Vm.TryStackCall(callee, stack, out var returned))
+                {
+                    LoadResult(method, returned, directCall: true);
                     return;
                 }
                 var args = method.Parameters.Count == 0 ? Array.Empty<object?>() : new object?[method.Parameters.Count];
@@ -819,14 +919,19 @@ namespace ManagedILInterpreter
                     return;
                 }
                 var value = Vm.Call(method, generics, target, args, code == Code.Callvirt, constraint, ownsArguments: true);
+                LoadResult(method, value, code == Code.Call && constraint == null &&
+                    (method is MethodDefinition { IsStatic: true } || target is VmReference));
+            }
+
+            private void LoadResult(MethodReference method, object? value, bool directCall)
+            {
                 var returnType = Vm.ResultType(method, generics);
                 if (returnType.MetadataType != MetadataType.Void)
                 {
                     // A cached direct body already copied its result at ret. Transfer
                     // that copy only for exact stack representations without nested
                     // storage, where another copy cannot incur a block charge.
-                    if (code == Code.Call && constraint == null && method is MethodDefinition direct &&
-                        (direct.IsStatic || target is VmReference) && returnType.MetadataType == MetadataType.ValueType &&
+                    if (directCall && method is MethodDefinition direct && returnType.MetadataType == MetadataType.ValueType &&
                         (value is Int128 or UInt128 && ManagedBcl.IsWideNumericType(returnType) ||
                          value is GuestObject { IsStruct: true, HasSingleScalar: true } item && item.Type == returnType) &&
                         Vm.HasCachedBody(direct))
