@@ -4,6 +4,9 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
+        private readonly Dictionary<(MethodDefinition Slot, TypeDefinition Owner, TypeDefinition Receiver),
+            (MethodDefinition Method, TypeReference Type)?> fixedDispatch = new();
+
         internal (MethodDefinition Method, TypeReference Type, TypeReference[]? Arguments) DescribePointer(
             VmFunction pointer, object? target, MethodDefinition? definition)
         {
@@ -75,12 +78,24 @@ namespace ManagedILInterpreter
             {
                 declaration = FindMethod(site, owner, frameworkMetadata: true);
             }
-            if (declaration?.Method.DeclaringType.IsInterface == true || frameworkInterface)
+            bool viaInterface = declaration?.Method.DeclaringType.IsInterface == true || frameworkInterface;
+            if (declaration is { Type: TypeDefinition slotOwner } slot && runtime is TypeDefinition receiver &&
+                (!viaInterface || ReferenceEquals(owner, slotOwner)) &&
+                assemblies.IsFixedImage(slotOwner.Module) && assemblies.IsFixedImage(receiver.Module))
             {
-                return InterfaceDispatch(site, owner, runtime, declaration);
+                if (!viaInterface && ReferenceEquals(slotOwner, receiver)) return declaration;
+                var key = (slot.Method, slotOwner, receiver);
+                if (!fixedDispatch.TryGetValue(key, out var implementation))
+                {
+                    implementation = viaInterface ? InterfaceDispatch(site, owner, runtime, declaration) :
+                        ClassOverride(site, owner, runtime, declaration);
+                    if (fixedDispatch.Count < 4096) fixedDispatch[key] = implementation;
+                }
+                return implementation;
             }
 
-            return ClassOverride(site, owner, runtime, declaration);
+            return viaInterface ? InterfaceDispatch(site, owner, runtime, declaration) :
+                ClassOverride(site, owner, runtime, declaration);
         }
 
         private (MethodDefinition Method, TypeReference Type)? ClassOverride(MethodReference site, TypeReference owner,

@@ -1,0 +1,65 @@
+# 用现代 DLL 编写整数规则
+
+[两套标准库的桌面实测与选型建议](RESULTS.md)
+
+[Rules.cs](Guest/Rules.cs) 用 .NET 10 编译。宿主保存角色状态、驱动游戏循环、处理存档和 UI，规则 DLL 只接收本次结算所需的数据。一次命中调用一次 `Damage`，不用每帧重新加载 DLL。这里约定最低伤害为 1，生命值降到 0 后停止扣减。
+
+## .NET 10 宿主
+
+```csharp
+var bytes = File.ReadAllBytes("PortableGuest.dll");
+using var vm = IlSession.Load("PortableGuest.dll",
+    new Dictionary<string, byte[]> { ["PortableGuest.dll"] = bytes });
+
+int remaining = (int)vm.InvokeStatic("PortableGuest.Rules", "Damage",
+    typeof(int), [typeof(int), typeof(int), typeof(int)], 100, 35, 10)!;
+// remaining == 75
+```
+
+普通会话在完成入口解析、校验和初始化后，尝试为合适的客体方法准备[整数指令](../../src/ManagedILInterpreter/Portable/Int32Plan.cs)。每个方法先检查分支目标和汇合处的栈高度，运行时参数、局部变量和计算栈共用整数数组。被调用方法直接使用调用方栈顶的实参。每条 IL 和调用分派仍按原规则计数。计数、时间或调用深度不足时，宿主仍能拿到客体堆栈。
+
+不符合条件的方法继续使用完整解释器。ManagedCoreLib 分支开启 `IlSessionOptions.Trace` 时也走完整解释器，以便逐次观察调用。框架方法仍按该会话选定的标准库执行。预解码不会把原版框架 IL 改派给旧版标准库。
+
+## Windows Phone 7 实验宿主
+
+手机项目只引用对应版本的 `ManagedILInterpreter.WP7.dll` 和 `Mono.Cecil.dll`。把客体 DLL 当作资源读取，参见 [App.cs](Phone/App.cs)。对可信的离线资源，可在页面初始化时创建会话并在 UI 线程复用。
+
+```csharp
+var vm = new ManagedILInterpreter.Int32Session(image);
+int remaining = vm.InvokeStatic("PortableGuest.Rules", "Damage", 100, 35, 10);
+```
+
+- 手机端只接受不超过 1 MiB 的受信程序集。入口必须是公开、顶层、非泛型类型上的公开静态方法，返回值、参数和局部变量都是 `int`。模块或入口类型有静态初始化器时拒绝执行。
+- 支持常量、局部变量、参数读写、未检查的加减乘、位运算、移位、比较、条件跳转、循环和同一类型内无递归的静态调用。每个入口的调用图最多 8 层、2048 条静态指令，每个方法最多 32 个参数、128 个局部变量、128 个求值栈槽。
+- 每次调用默认限 100 万次计数。这里没有墙钟超时、线程、文件、反射、指针、异常处理、对象、集合或完整标准库。无法准备整个入口时抛出 `NotSupportedException`。该子集不提供针对恶意程序集的隔离。
+- 常规应用遵循 [Windows Phone 7 认证要求第 5.4 节](https://regmedia.co.uk/2010/08/23/new_windows_marketplace_does_and_donts.pdf#page=18) 的类型安全与安全透明性约束。手机端三个程序集使用 `-nostdlib+ -unsafe-` 和手机 SDK 引用编译。CLR 只执行宿主代码，客体字节只供解释器读取。
+
+### 构建与验证
+
+从仓库根目录使用 PowerShell 7.4+。除常规 SDK 外，打包还需要 Windows Phone SDK 的两个引用目录、[Cecil 0.9.6 源码](https://github.com/jbevain/cecil/tree/0.9.6) 和供桌面对照程序使用的 .NET Framework 4.8 引用。旧 Cecil 只用于手机实验。以下命令中的三个输入路径由本机 SDK 和源码位置决定。
+
+```powershell
+dotnet tool install dotnet-ilverify --version 10.0.0 --tool-path artifacts/ilverify
+./tests/PortableIL/build-phone.ps1 -CecilSource $cecil096 -Wp70References $wp70 -Wp75References $wp71 -ILVerify ./artifacts/ilverify/ilverify.exe
+```
+
+默认产物在 `artifacts/portable-il` 下。WP7.0 对应 `wp70-rules.xap`，WP7.5 使用 SDK 7.1 引用，对应 `wp75-rules.xap`。脚本从 XAP 中重新提取客体，核对实际加载的解释器和 Cecil 的 SHA-256，再在桌面上运行[同一组检查](Phone/Checks.cs)。传入 `-ILVerify` 时，还会使用对应手机 SDK 引用验证三个程序集。
+
+真机验收要在对应系统上安装、启动 XAP，确认显示 `WP7 IL PASSED`、`health=75`，并核对两个循环与 `results.json`。桌面验证无法覆盖手机 CLR、Silverlight 导航和设备性能。
+
+## 桌面基准
+
+```powershell
+dotnet build tests/PortableIL/Desktop -c Release
+$previous = $env:DOTNET_TieredCompilation
+$env:DOTNET_TieredCompilation = '0'
+try {
+    dotnet tests/PortableIL/Desktop/bin/Release/net10.0/Desktop.dll
+} finally {
+    $env:DOTNET_TieredCompilation = $previous
+}
+```
+
+每项预热四次，之后取七轮中位数。`median_ms` 是一次宿主入口调用的耗时，包含参数传递。`clr_ms` 来自同一客体的直接委托调用，每轮取 32 次的平均值。`allocated_bytes` 是当前线程上一次入口调用累计分配的字节数。计时之后还会检查边界值、初始化、回退、泛型、虚分派、调用深度和预算耗尽。使用 `--measure-only` 可仅运行基准。
+
+真实业务还要量单独的冷启动、帧 P95 和回收后存活量。[ReplayBench](../../tools/ReplayBench/ReplayMeasurement.cs) 使用外部提供的两个包与确定性轨迹，在校验每帧输出后做 50 次替换。微基准的加速比不能直接用于估计整个游戏。

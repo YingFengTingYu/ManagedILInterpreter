@@ -11,6 +11,8 @@ namespace ManagedILInterpreter
             internal bool Body;
             internal bool Reachable;
             internal bool Transfers;
+            internal bool CheckedInt32;
+            internal Int32Plan? Int32;
         }
 
         private readonly ConditionalWeakTable<MethodDefinition, MethodValidation> validation = new();

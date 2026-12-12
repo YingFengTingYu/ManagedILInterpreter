@@ -1,0 +1,52 @@
+using ManagedILInterpreter;
+using PortableGuest;
+
+internal static class Checks
+{
+    private static int Invoke(IlSession vm, string name, params int[] values) =>
+        (int)vm.InvokeStatic(typeof(Rules).FullName, name, typeof(int),
+            values.Select(_ => typeof(int)).ToArray(), values.Cast<object>().ToArray());
+
+    internal static void Run(IlSession vm, IlPackage package)
+    {
+        int[] edges = [int.MinValue, -101, -1, 0, 1, 31, 32, 99, int.MaxValue];
+        foreach (int a in edges)
+        {
+            foreach (int b in edges)
+            {
+                if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
+                    Invoke(vm, nameof(Rules.Mix), a, b) != Rules.Mix(a, b) ||
+                    Invoke(vm, nameof(Rules.Nested), a, b) != Rules.Nested(a, b))
+                    throw new Exception($"Integer parity failed at {a}, {b}");
+            }
+        }
+        foreach (int selector in new[] { 1, 0, 1, 0 })
+            if (Invoke(vm, nameof(Rules.Dispatch), selector) != Rules.Dispatch(selector))
+                throw new Exception("Interface, override or generic binding mismatch");
+        if (Invoke(vm, nameof(Rules.Recursive), 5) != 5 || Invoke(vm, nameof(Rules.CheckedAdd), 2, 3) != 5)
+            throw new Exception("Ordinary dispatch fallback");
+        ExpectFailure(() => Invoke(vm, nameof(Rules.CheckedAdd), int.MaxValue, 1), "Overflow");
+        ExpectFailure(() => vm.InvokeStatic(typeof(Initialized).FullName, "Identity", typeof(int), [typeof(int)], 1),
+            "initializ");
+
+        using var shallow = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 1));
+        if (Invoke(shallow, "Calls", 0) != 17) throw new Exception("Unreached call rejected");
+        ExpectFailure(() => Invoke(shallow, "Calls", 1), "depth");
+
+        var limit = new IlLimits(16, TimeSpan.FromSeconds(10));
+        using var limited = IlSession.Load(package, limit);
+        var failure = ExpectFailure(() => Invoke(limited, "Calls", 10), "instructions");
+        string stack = IlSession.GetGuestStackTrace(failure) ?? "";
+        if (limited.LastInstructionCount != 17 || !stack.Contains(".Step ") || !stack.Contains(".Calls ") ||
+            Invoke(limited, "Calls", 0) != 17) throw new Exception("Budget, trace or recovery mismatch " + stack);
+
+        Console.WriteLine("PASS integer parity, fallback, dispatch, initializers, budgets and guest stack");
+    }
+
+    private static Exception ExpectFailure(Action test, string text)
+    {
+        try { test(); }
+        catch (Exception ex) when (ex.ToString().Contains(text, StringComparison.OrdinalIgnoreCase)) { return ex; }
+        throw new Exception("Expected failure containing " + text);
+    }
+}

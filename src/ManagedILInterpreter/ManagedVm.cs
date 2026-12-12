@@ -62,14 +62,22 @@ namespace ManagedILInterpreter
             or ushort or int or uint or long or ulong or float or double ? PublishString(value) :
             throw new InvalidCastException($"A mod cannot pass '{value.GetType().Name}' across the game boundary.");
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Tick()
         {
-            if (++instructions > limits.MaximumInstructions)
+            if (++instructions > limits.MaximumInstructions || (instructions & 255) == 0)
+                CheckBudget();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void CheckBudget()
+        {
+            if (instructions > limits.MaximumInstructions)
             {
                 throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumInstructions} instructions.");
             }
 
-            if ((instructions & 255) == 0 && Stopwatch.GetElapsedTime(started) > limits.MaximumDuration)
+            if (Stopwatch.GetElapsedTime(started) > limits.MaximumDuration)
             {
                 throw new VmLimitException($"Managed mod '{Name}' exceeded its execution budget of {limits.MaximumDuration} at {instructions} instructions.");
             }
@@ -359,6 +367,8 @@ namespace ManagedILInterpreter
             var optional = vararg ? VariableArguments(method, generics, args, fixedCount) : null;
             if (def.Name is "GetExtensionOperator" or "GetOperatorMapping" or "GetExtensionMembers" &&
                 TryOperatorLookup(def, receiver, values, out var lookup)) return lookup;
+            if (def.IsStatic && def.ReturnType.MetadataType == MetadataType.Int32 && TryRunInt32(def, values, out var integer))
+                return ConvertValue(integer, def.ReturnType, frame);
             var outcome = IlMachine.Execute(this, def, frame, target, values, optional);
             return outcome is TailTransfer ? outcome : ConvertValue(outcome, def.ReturnType, frame);
         }
@@ -510,6 +520,11 @@ namespace ManagedILInterpreter
         internal TypeReference FieldType(FieldReference field, GenericContext caller) =>
             ResolveType(field.FieldType, GenericContext.For(ResolveType(field.DeclaringType, caller)));
 
+        // Only cache successful lookups of immutable MemberRefs. The open declaring type
+        // is still substituted on every use, including inherited methods on generic bases.
+        private readonly Dictionary<(MethodReference Site, TypeDefinition Owner),
+            (MethodDefinition Method, TypeReference OpenType)> memberRefs = [];
+
         private (MethodDefinition Method, TypeReference Type)? FindMethod(MethodReference site, TypeReference owner,
             bool frameworkMetadata = false)
         {
@@ -524,6 +539,11 @@ namespace ManagedILInterpreter
                 return null;
             }
 
+            bool cacheable = !frameworkMetadata && site.MetadataToken is { TokenType: TokenType.MemberRef, RID: > 0 } &&
+                assemblies.IsFixedImage(site.Module) && assemblies.IsFixedImage(definitionOwner.Module);
+            if (cacheable && memberRefs.TryGetValue((site, definitionOwner), out var cached))
+                return (cached.Method, ResolveType(cached.OpenType, GenericContext.For(owner)));
+
             // A MemberRef names an open signature. Applying its type and method
             // arguments first can make two distinct overloads look identical.
             foreach (var (type, declaring) in Ancestors(OpenInstance(definitionOwner), frameworkOnly: frameworkMetadata))
@@ -533,7 +553,10 @@ namespace ManagedILInterpreter
                 {
                     if (candidate.Name == site.Name && MatchesSignature(site, GenericContext.Empty, candidate, context, fixedCount))
                     {
-                        return (candidate, ResolveType(type, GenericContext.For(owner)));
+                        var resolved = ResolveType(type, GenericContext.For(owner));
+                        if (cacheable && memberRefs.Count < 4096 && assemblies.IsFixedImage(candidate.Module))
+                            memberRefs[(site, definitionOwner)] = (candidate, type);
+                        return (candidate, resolved);
                     }
                 }
             }
@@ -625,7 +648,34 @@ namespace ManagedILInterpreter
             return state;
         }
 
+        private readonly Dictionary<(FieldReference Site, TypeDefinition Owner, TypeDefinition Argument),
+            FieldDefinition> genericFields = [];
+
         private (FieldDefinition Field, TypeReference Owner) Field(FieldReference field, TypeReference owner)
+        {
+            if (field is FieldDefinition exact && FindGuestType(owner) == exact.DeclaringType)
+            {
+                return (exact, owner);
+            }
+
+            // Generic IL often names even its own fields via MemberRef. Cache only a
+            // verified direct match, keyed by the actual closed type (never just T).
+            if (owner is GenericInstanceType { ElementType: TypeDefinition definition, GenericArguments: [TypeDefinition argument] } &&
+                field.MetadataToken is { TokenType: TokenType.MemberRef, RID: > 0 } &&
+                assemblies.IsFixedImage(field.Module) && assemblies.IsFixedImage(definition.Module) &&
+                assemblies.IsFixedImage(argument.Module))
+            {
+                var key = (field, definition, argument);
+                if (genericFields.TryGetValue(key, out var cached)) return (cached, owner);
+                var resolved = FindField(field, owner);
+                if (ReferenceEquals(resolved.Owner, owner) && genericFields.Count < 4096)
+                    genericFields[key] = resolved.Field;
+                return resolved;
+            }
+            return FindField(field, owner);
+        }
+
+        private (FieldDefinition Field, TypeReference Owner) FindField(FieldReference field, TypeReference owner)
         {
             foreach (var (type, d) in Ancestors(owner))
             {
@@ -808,6 +858,9 @@ namespace ManagedILInterpreter
             Domain.AssemblyLoadHandlers = null;
             DisposeStreamContexts();
             validation.Clear();
+            memberRefs.Clear();
+            genericFields.Clear();
+            fixedDispatch.Clear();
             ManagedBcl.ReleaseArrayPools(this);
             ReleaseMemory();
             marshaledLayouts.Clear();

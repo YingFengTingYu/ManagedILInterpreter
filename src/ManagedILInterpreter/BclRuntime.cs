@@ -74,6 +74,11 @@ namespace ManagedILInterpreter
             var owner = OpenName(method.DeclaringType);
             var name = method.Name;
             result = null;
+            // A modeled List<T> has already been selected by the binding profile.
+            // Avoid probing unrelated BCL families for each loop iteration.
+            if (target is BclList && owner == ListName && method.HasThis && !construct &&
+                name is ("get_Count" or "get_Item" or "set_Item" or "Add"))
+                return TryCollections(vm, method, generics, target, args, false, out result);
             if (!method.HasThis && !construct && owner is ("System.Math" or "System.MathF"))
             {
                 if (owner == "System.Math" && name == "DivRem" && TryMathDivRem(vm, method, args, out result)) return true;

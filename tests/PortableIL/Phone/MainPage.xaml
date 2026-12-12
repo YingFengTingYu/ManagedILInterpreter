@@ -1,0 +1,2 @@
+<local:MainPage xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:local="clr-namespace:Wp7Smoke;assembly=Wp7Smoke" />

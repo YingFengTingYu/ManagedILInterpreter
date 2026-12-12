@@ -38,6 +38,11 @@ namespace ManagedILInterpreter
         private readonly List<Stream> streams = [];
         private readonly Dictionary<Mono.Cecil.ModuleDefinition, (ReadOnlyMemory<byte> Data, string Path)> images = [];
 
+        // Session caches may hold these modules strongly. Exclude emitted metadata,
+        // stream-loaded assemblies and modules owned by a collectible child scope.
+        internal bool IsFixedImage(Mono.Cecil.ModuleDefinition? module) =>
+            module != null && images.ContainsKey(module) && !streamModules.Contains(module) && !IsEmitModule(module);
+
         public AssemblyDefinition Open(IlPackage package, IReadOnlyList<IlPackage> libraries)
             => Open(package, libraries, null);
 
