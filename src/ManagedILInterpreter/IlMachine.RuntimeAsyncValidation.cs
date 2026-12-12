@@ -71,10 +71,9 @@ namespace ManagedILInterpreter
 
             private void ClearAsyncStackSpills()
             {
-                object?[]? values = null;
-                int index = 0;
-                foreach (var item in stack)
+                for (int index = 0; index < stack.Count; index++)
                 {
+                    var item = stack.Peek(index);
                     var value = Unwrap(item);
                     var structureType = value switch
                     {
@@ -88,18 +87,7 @@ namespace ManagedILInterpreter
                     if (type != null || value is VmTypedReference || value is VmReference reference &&
                         !ReferenceEquals(reference.Owner, locals) && !ReferenceEquals(reference.Owner, arguments))
                     {
-                        values ??= stack.ToArray();
-                        values[index] = type == null ? null : Vm.Default(type, GenericContext.Empty);
-                    }
-                    index++;
-                }
-
-                if (values != null)
-                {
-                    stack.Clear();
-                    for (index = values.Length - 1; index >= 0; index--)
-                    {
-                        stack.Push(values[index]);
+                        stack.Replace(index, type == null ? null : Vm.Default(type, GenericContext.Empty));
                     }
                 }
             }

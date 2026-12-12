@@ -71,14 +71,10 @@ internal static partial class IlMachine
         {
             high = 0;
             if (Vm.ScalarBinding(site)?.Op != ScalarOp.BigMul ||
-                stack.Count < 2 || stack.Peek() is not long right || !Vm.CanFuseCall(2)) return false;
-            var saved = stack.Pop();
-            if (stack.Peek() is not long left)
-            {
-                stack.Push(saved);
-                return false;
-            }
-            stack.Pop();
+                stack.Count < 2 || stack.Peek() is not long right || stack.Peek(1) is not long left ||
+                !Vm.CanFuseCall(2)) return false;
+            stack.Drop();
+            stack.Drop();
             Vm.Tick(); // call
             Vm.Tick(); // dispatch
 #if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_MATH
@@ -99,61 +95,52 @@ internal static partial class IlMachine
             {
                 case ScalarOp.ObjectConstructor when stack.Peek() is GuestObject { IsStruct: false }:
                     Vm.Tick();
-                    stack.Pop();
+                    stack.Drop();
                     return true;
                 case ScalarOp.MaxWide:
-                    result = UInt128.MaxValue;
-                    break;
+                    Vm.Tick();
+                    stack.PushNumber(UInt128.MaxValue, WideKind.Unsigned);
+                    return true;
                 case ScalarOp.Abs when stack.Peek() is long value && value != long.MinValue:
-                    stack.Pop();
+                    stack.Drop();
                     result = Math.Abs(value);
                     break;
                 case ScalarOp.Bits when stack.Peek() is double number:
-                    stack.Pop();
+                    stack.Drop();
                     result = BitConverter.DoubleToInt64Bits(number); // unsigned I8 on the IL stack
                     break;
-                case ScalarOp.Compare when stack.Peek() is Int128 other:
+                case ScalarOp.Compare when stack.TryNumber(0, WideKind.Signed, out var other):
                 {
-                    var saved = stack.Pop();
-                    if (stack.Peek() is not TypedStorageReference slot || (slot.Owner != arguments && slot.Owner != locals) ||
-                        slot.Value is not Int128 receiver)
-                    {
-                        stack.Push(saved);
-                        return false;
-                    }
-                    stack.Pop();
-                    result = receiver.CompareTo(other);
+                    if (stack.Peek(1) is not TypedStorageReference slot || (slot.Owner != arguments && slot.Owner != locals) ||
+                        slot.Value is not Int128 receiver) return false;
+                    stack.Drop();
+                    stack.Drop();
+                    result = receiver.CompareTo(other.Signed);
                     break;
                 }
                 case ScalarOp.DivRem when stack.Peek() is long divisor && divisor != 0:
                 {
-                    var saved = stack.Pop();
-                    if (stack.Peek() is not long left || left == long.MinValue && divisor == -1)
-                    {
-                        stack.Push(saved);
-                        return false;
-                    }
-                    stack.Pop();
+                    if (stack.Peek(1) is not long left || left == long.MinValue && divisor == -1) return false;
+                    stack.Drop();
+                    stack.Drop();
                     long quotient = Math.DivRem(left, divisor, out long remainder);
                     result = new ManagedBcl.GuestTuple(Vm, method.ReturnType, binding.Fields!, [quotient, remainder]);
                     break;
                 }
-                case ScalarOp.DivideWide or ScalarOp.DivRemWide when stack.Peek() is UInt128 right && right != default(UInt128):
+                case ScalarOp.DivideWide or ScalarOp.DivRemWide:
                 {
-                    var saved = stack.Pop();
-                    if (stack.Peek() is not UInt128 left)
-                    {
-                        stack.Push(saved);
-                        return false;
-                    }
-                    stack.Pop();
+                    if (!stack.TryNumber(0, WideKind.Unsigned, out var right) || right.Unsigned == default(UInt128) ||
+                        !stack.TryNumber(1, WideKind.Unsigned, out var left)) return false;
+                    stack.Drop();
+                    stack.Drop();
                     if (binding.Op == ScalarOp.DivideWide)
-                        result = left / right;
-                    else
                     {
-                        var (quotient, remainder) = UInt128.DivRem(left, right);
-                        result = new ManagedBcl.GuestTuple(Vm, method.ReturnType, binding.Fields!, [quotient, remainder]);
+                        Vm.Tick();
+                        stack.PushNumber(left.Unsigned / right.Unsigned, WideKind.Unsigned);
+                        return true;
                     }
+                    var (quotient, remainder) = UInt128.DivRem(left.Unsigned, right.Unsigned);
+                    result = new ManagedBcl.GuestTuple(Vm, method.ReturnType, binding.Fields!, [quotient, remainder]);
                     break;
                 }
                 default: return false;

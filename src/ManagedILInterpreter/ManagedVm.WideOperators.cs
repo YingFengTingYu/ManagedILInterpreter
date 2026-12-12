@@ -98,26 +98,19 @@ internal partial class ManagedVm
         return op;
     }
 
-    internal bool TryWideOperator(MethodReference site, Stack<object?> stack)
+    internal bool TryWideOperator(MethodReference site, EvaluationStack stack)
     {
         var op = WideBinding(site);
         if (op == null || !CanEnterWideCall || stack.Count < site.Parameters.Count) return false;
-        object? right = null;
+        bool binary = op.Right != WideKind.None;
         WideValue b = default;
-        if (op.Right != WideKind.None)
-        {
-            if (!WideValue.TryRead(stack.Peek(), op.Right, out b)) return false;
-            right = stack.Pop();
-        }
-        if (!WideValue.TryRead(stack.Peek(), op.Left, out var a))
-        {
-            if (op.Right != WideKind.None) stack.Push(right);
-            return false;
-        }
+        if (binary && !stack.TryNumber(0, op.Right, out b)) return false;
+        if (!stack.TryNumber(binary ? 1 : 0, op.Left, out var a)) return false;
         CheckHostStack();
         Tick(); // DispatchCall. The call instruction itself was charged by Frame.Run.
-        stack.Pop();
-        stack.Push(op.Apply(a, b).Box(op.Result));
+        if (binary) stack.Drop();
+        stack.Drop();
+        stack.PushNumber(op.Apply(a, b), op.Result);
         return true;
     }
 }

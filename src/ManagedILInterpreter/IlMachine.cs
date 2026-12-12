@@ -149,11 +149,19 @@ namespace ManagedILInterpreter
                 return Run(frame, plan);
             }
 
-            internal object? ExecuteStack(ManagedVm vm, Stack<object?> stack)
+            internal object? ExecuteStack(ManagedVm vm, EvaluationStack stack, out bool pushed)
             {
+                var plan = vm.CanEnterWideCall ? wide : null;
+                if (plan != null && stack.TryTakeWide(stackParameters!, out var buffer, out int slot))
+                {
+                    ExecuteWide(buffer, slot);
+                    stack.PushNumber(buffer[slot], plan.Result);
+                    pushed = true;
+                    return null;
+                }
+                pushed = false;
                 var frame = idle!;
                 idle = null;
-                var plan = vm.CanEnterWideCall ? wide : null;
                 frame.RestartFromStack(stack, stackParameters!, plan != null);
                 return Run(frame, plan);
             }
@@ -197,7 +205,7 @@ namespace ManagedILInterpreter
             private readonly object?[] locals;
             internal bool Reusable;
             private VmReference?[]? addresses;
-            private readonly Stack<object?> stack = new();
+            private readonly EvaluationStack stack = new();
             private readonly bool filter;
             private readonly bool emitted;
             private readonly int maxStack;
@@ -245,7 +253,7 @@ namespace ManagedILInterpreter
                 if (!numeric) StartBody(Method.Body);
             }
 
-            internal void RestartFromStack(Stack<object?> source, WideKind[] kinds, bool numeric)
+            internal void RestartFromStack(EvaluationStack source, WideKind[] kinds, bool numeric)
             {
                 stackReturn = true;
                 // Preserve IL pop order, then convert parameters left to right.
@@ -418,9 +426,12 @@ namespace ManagedILInterpreter
 
             // Immutable snapshots may move between IL slots. Every general IL
             // consumer gets its own mutable object, including box and unbox.
-            private object? PopRaw() => stack.TryPop(out var value)
-                ? value is GuestObject.ScalarValue snapshot ? new GuestObject(snapshot) : Vm.PublishedString(value)
-                : throw Invalid("Empty evaluation stack");
+            private object? PopRaw()
+            {
+                if (stack.Count == 0) throw Invalid("Empty evaluation stack");
+                var value = stack.Pop();
+                return value is GuestObject.ScalarValue snapshot ? new GuestObject(snapshot) : Vm.PublishedString(value);
+            }
             private object? Pop() => Unwrap(PopRaw());
             private static object? Unwrap(object? value) => value is BoxReference box ? box.Value : value;
             private static object? AsObject(object? value) => value is ValueType or GuestEnum or GuestObject { IsStruct: true } ||
@@ -440,8 +451,8 @@ namespace ManagedILInterpreter
 
             private void Load(object? value, TypeReference type, bool resolved = false)
             {
-                // Closed scalar slots are already in evaluation-stack form. Wide
-                // loads still produce a distinct box for value-copy semantics.
+                // Closed scalar slots need no conversion. Numeric loads copy
+                // bits and only materialize a box for general IL consumers.
                 if (type.IsValueType && type is not (TypeSpecification or GenericParameter))
                 {
                     if (value is GuestObject.ScalarValue)
@@ -459,11 +470,8 @@ namespace ManagedILInterpreter
                         stack.Push(value);
                         return;
                     }
-                    if (value is Int128 or UInt128)
-                    {
-                        stack.Push(ManagedBcl.CopyValue(value));
-                        return;
-                    }
+                    if (value is Int128 signed) { stack.PushNumber(signed, WideKind.Signed); return; }
+                    if (value is UInt128 unsigned) { stack.PushNumber(unsigned, WideKind.Unsigned); return; }
                 }
                 if (!resolved) type = Vm.ResolveType(type, generics);
                 if (type is FunctionPointerType or PointerType)
@@ -528,16 +536,16 @@ namespace ManagedILInterpreter
 
             private object? PopForStorage(TypeReference type)
             {
-                if (stack.TryPeek(out var top) && top is GuestObject.ScalarValue snapshot &&
-                    snapshot.Field.DeclaringType == type)
+                if (stack.HoldsNumber(type)) return stack.Pop();
+                if (stack.Snapshot is { } snapshot && snapshot.Field.DeclaringType == type)
                 {
-                    stack.Pop();
+                    stack.Drop();
                     return new GuestObject(snapshot);
                 }
                 return Vm.ConvertValue(Pop(), type, generics);
             }
 
-            private object SlotAddressOrRead(object?[] storage, int index, TypeReference type)
+            private void PushSlotAddressOrRead(object?[] storage, int index, TypeReference type)
             {
                 // Consume the address and argument only when both are exact
                 // Int128 slots and the instance call was bound previously.
@@ -554,7 +562,8 @@ namespace ManagedILInterpreter
                         Vm.Tick(); // ldarg
                         Vm.Tick(); // call
                         Vm.Tick(); // dispatch
-                        return left.CompareTo(right);
+                        stack.Push(left.CompareTo(right));
+                        return;
                     }
                 }
                 if (!emitted && type.MetadataType == MetadataType.Int64 && stack.Count < maxStack && !volatileAccess &&
@@ -563,16 +572,17 @@ namespace ManagedILInterpreter
                     TryBigMul(site, storage, index, out var high))
                 {
                     next = next.Next;
-                    return high;
+                    stack.Push(high);
+                    return;
                 }
                 // ldarga/ldloca followed by a proven getter consumes the address
                 // immediately. A branch to the call still uses ordinary dispatch.
                 if (!emitted && stack.Count < maxStack && !volatileAccess && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
                     next is { OpCode.Code: Code.Call, Operand: MethodDefinition read } &&
-                    read.DeclaringType == type && Vm.TryScalarAccess(read, storage[index], false, out var value))
+                    read.DeclaringType == type && Vm.TryScalarAccess(read, storage[index], false, stack))
                 {
                     next = next.Next;
-                    return value!;
+                    return;
                 }
                 // A real managed address can expose adjacent slots via a pointer.
                 // Materialize the whole argument array before publishing it.
@@ -584,11 +594,12 @@ namespace ManagedILInterpreter
                 {
                     addresses ??= new VmReference?[arguments.Length + locals.Length];
                     int slot = storage == arguments ? index : arguments.Length + index;
-                    return addresses[slot] ??= CreateAddress(storage, index, type);
+                    stack.Push(addresses[slot] ??= CreateAddress(storage, index, type));
+                    return;
                 }
                 // The address can outlive this call. Do not clear or reuse its storage.
                 Reusable = false;
-                return CreateAddress(storage, index, type);
+                stack.Push(CreateAddress(storage, index, type));
             }
 
             private VmReference CreateAddress(object?[] storage, int index, TypeReference type) =>
@@ -632,11 +643,13 @@ namespace ManagedILInterpreter
                     case Code.Ldc_I4_S: stack.Push((int)(sbyte)operand); return;
                     case Code.Ldc_I4: case Code.Ldc_I8: case Code.Ldc_R4: case Code.Ldc_R8: stack.Push(operand); return;
                     case Code.Dup:
-                        if (!stack.TryPeek(out var top))
+                        if (stack.Count == 0)
                         {
                             throw Invalid("Cannot duplicate an empty stack");
                         }
 
+                        if (stack.TryDuplicateNumber()) return;
+                        var top = stack.Peek();
                         stack.Push(top is GuestObject.ScalarValue ? top : Vm.Copy(top)); return;
                     case Code.Pop: Pop(); return;
                     case Code.Ldarg_0:
@@ -656,7 +669,7 @@ namespace ManagedILInterpreter
                     case Code.Ldarga_S:
                         {
                             int index = ArgumentIndex(instruction);
-                            stack.Push(SlotAddressOrRead(arguments, index, ArgType(index)));
+                            PushSlotAddressOrRead(arguments, index, ArgType(index));
                             return;
                         }
                     case Code.Ldloc_0:
@@ -675,7 +688,7 @@ namespace ManagedILInterpreter
                     case Code.Ldloca_S:
                         {
                             var variable = (VariableDefinition)operand;
-                            stack.Push(SlotAddressOrRead(locals, variable.Index, variable.VariableType));
+                            PushSlotAddressOrRead(locals, variable.Index, variable.VariableType);
                             return;
                         }
                     case Code.Br: case Code.Br_S: next = (Instruction)operand; return;
@@ -773,12 +786,12 @@ namespace ManagedILInterpreter
                         var returnType = runtimeAsync == null ? Method.ReturnType : runtimeAsync.ResultType;
                         if (returnType != null && Vm.ResolveType(returnType, generics).MetadataType != MetadataType.Void)
                         {
-                            if (stack.TryPeek(out var returned) && returned is GuestObject.ScalarValue snapshot &&
-                                snapshot.Field.DeclaringType == returnType)
+                            if (stack.Snapshot is { } snapshot && snapshot.Field.DeclaringType == returnType)
                             {
-                                stack.Pop();
+                                stack.Drop();
                                 result = stackReturn ? snapshot : new GuestObject(snapshot);
                             }
+                            else if (stack.HoldsNumber(returnType)) result = stack.Pop();
                             else result = Vm.ConvertValue(Vm.PublishString(Pop()), returnType, generics);
                         }
 
@@ -952,13 +965,7 @@ namespace ManagedILInterpreter
             private void Call(MethodReference method, Code code)
             {
                 if (code == Code.Newobj && !emitted && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
-                    method is MethodDefinition ctor && stack.TryPeek(out var argument) &&
-                    Vm.TryScalarAccess(ctor, argument, true, out var instance))
-                {
-                    stack.Pop();
-                    stack.Push(instance);
-                    return;
-                }
+                    method is MethodDefinition ctor && Vm.TryScalarAccess(ctor, null, true, stack)) return;
                 if (code == Code.Call && !method.HasThis && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
                     method.DeclaringType.Name is "Int128" or "UInt128" && Vm.TryWideOperator(method, stack))
                     return;
@@ -973,8 +980,9 @@ namespace ManagedILInterpreter
                 }
                 if (code == Code.Call && !emitted && current.Previous?.OpCode.OpCodeType != OpCodeType.Prefix &&
                     method is MethodDefinition { IsStatic: true } callee &&
-                    Vm.TryStackCall(callee, stack, out var returned))
+                    Vm.TryStackCall(callee, stack, out var returned, out var pushed))
                 {
+                    if (pushed) return;
                     if (returned is GuestObject.ScalarValue) stack.Push(returned);
                     else LoadResult(method, returned, directCall: true);
                     return;

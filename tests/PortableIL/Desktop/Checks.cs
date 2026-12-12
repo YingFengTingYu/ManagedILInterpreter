@@ -16,6 +16,8 @@ internal static class Checks
                 throw new Exception("Cached field initialization, copy, inheritance or writeback mismatch");
             if (Invoke(vm, nameof(Rules.StructAliases), a) != Rules.StructAliases(a))
                 throw new Exception("Recursive struct calls, box identity or scalar copy mismatch");
+            if (Invoke(vm, nameof(Rules.StackSnapshots), a) != Rules.StackSnapshots(a))
+                throw new Exception("Struct assignment, retained slot address or boxed copy mismatch");
             foreach (int b in edges)
             {
                 if (Invoke(vm, nameof(Rules.Compare), a, b) != Rules.Compare(a, b) ||
@@ -23,6 +25,7 @@ internal static class Checks
                     Invoke(vm, nameof(Rules.Wide), a, b) != Rules.Wide(a, b) ||
                     Invoke(vm, nameof(Rules.WideMix), a, b) != Rules.WideMix(a, b) ||
                     Invoke(vm, nameof(Rules.WideCast), a, b) != Rules.WideCast(a, b) ||
+                    Invoke(vm, nameof(Rules.StackWide), a, b) != Rules.StackWide(a, b) ||
                     Invoke(vm, nameof(Rules.Mix), a, b) != Rules.Mix(a, b) ||
                     Invoke(vm, nameof(Rules.Nested), a, b) != Rules.Nested(a, b))
                     throw new Exception($"Integer parity failed at {a}, {b}");
@@ -36,6 +39,7 @@ internal static class Checks
             if (Invoke(vm, nameof(Rules.ScalarFailure), mode) != Rules.ScalarFailure(mode))
                 throw new Exception("Cached scalar exception or recovery mismatch at " + mode);
         CheckLoopLimits(vm, package, nameof(Rules.StructLoop), Rules.StructLoop, ".get_Raw ", "..ctor ");
+        CheckLoopLimits(vm, package, nameof(Rules.StackLoop), Rules.StackLoop, ".Blend ");
         CheckLoopLimits(vm, package, nameof(Rules.ScalarLoop), Rules.ScalarLoop, ".Product ", ".CompareWide ");
         using var structDepth = IlSession.Load(package, new IlLimits(1000, TimeSpan.FromSeconds(10), 2));
         for (int n = 0; n < 3; n++) Invoke(structDepth, nameof(Rules.StructLoop), 0);

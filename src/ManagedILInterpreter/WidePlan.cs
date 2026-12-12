@@ -27,6 +27,7 @@ internal sealed class WidePlan
     private readonly int stackStart;
     private readonly int stackLimit;
     private readonly WideKind result;
+    internal WideKind Result => result;
     private readonly bool returnsBool;
 
     private WidePlan(MethodDefinition method)

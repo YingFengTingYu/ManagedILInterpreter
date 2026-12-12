@@ -183,6 +183,55 @@ public static class Rules
         internal UInt128 Bits { get; set; } = bits;
     }
 
+    private static Word Rotate(Word word) => new((word.Bits << 13) | (word.Bits >> 115));
+    private static void ChangeWord(ref Word word) => word.Bits += 7;
+
+    public static int StackSnapshots(int seed)
+    {
+        unchecked
+        {
+            Word current = new((UInt128)(long)seed);
+            ref Word alias = ref current;
+            Word saved = current = Rotate(current);
+            object box = Rotate(saved);
+            current = Rotate(current);
+            ChangeWord(ref alias);
+            var changed = (Word)box;
+            changed.Bits += 23;
+            return (int)(uint)(current.Bits ^ (saved.Bits << 3) ^ (changed.Bits << 9) ^
+                (((Word)box).Bits << 17) ^ (alias.Bits >> 64));
+        }
+    }
+
+    private static Int128 Blend(Int128 a, UInt128 b, Int128 c, UInt128 d, Int128 e, Int128 f) =>
+        unchecked((a ^ (Int128)b) + (c * (Int128)d) + (e ^ (f >> 1)));
+    private static long Narrow(Int128 value) => unchecked((long)value);
+    private static bool Negative(Int128 value) => value < 0;
+
+    public static int StackWide(int x, int y)
+    {
+        unchecked
+        {
+            Int128 a = (Int128)x << y;
+            UInt128 b = (UInt128)(long)y;
+            Int128 saved;
+            Int128 result = a + (saved = Blend(a, b, -a, b << 63, y, x));
+            object left = saved;
+            object same = left;
+            object right = saved;
+            if (!ReferenceEquals(left, same) || ReferenceEquals(left, right)) return -1;
+            return (int)(Narrow(result) ^ Narrow((Int128)left >> 64)) ^ (Negative(result) ? 17 : 31);
+        }
+    }
+
+    public static int StackLoop(int count)
+    {
+        Int128 value = 17;
+        for (int i = 0; i < count; i++)
+            value = unchecked(value + Blend(value, (UInt128)i, -value, (UInt128)value, i, value >> 64));
+        return unchecked((int)(value ^ (value >> 64)));
+    }
+
     private static Word RoundTripWord(Word a, Word b)
     {
         if (b.Bits == (UInt128)0) return a;

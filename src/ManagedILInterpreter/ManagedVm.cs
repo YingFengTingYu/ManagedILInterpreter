@@ -410,9 +410,10 @@ namespace ManagedILInterpreter
         internal bool HasCachedBody(MethodDefinition method) =>
             directCalls.TryGetValue(method, out var cache) && cache != null;
 
-        internal bool TryStackCall(MethodDefinition method, Stack<object?> stack, out object? result)
+        internal bool TryStackCall(MethodDefinition method, EvaluationStack stack, out object? result, out bool pushed)
         {
             result = null;
+            pushed = false;
             if (!directCalls.TryGetValue(method, out var cache) || cache is not { CanTakeStack: true } ||
                 depth >= limits.MaximumCallDepth || stack.Count < method.Parameters.Count ||
                 !initializedTypes.ContainsKey(method.DeclaringType)) return false;
@@ -421,7 +422,7 @@ namespace ManagedILInterpreter
             try
             {
                 Tick();
-                result = cache.ExecuteStack(this, stack);
+                result = cache.ExecuteStack(this, stack, out pushed);
                 return true;
             }
             finally { depth--; }
@@ -430,9 +431,8 @@ namespace ManagedILInterpreter
         // Only fixed, validated bodies with no calls, locals or exceptional
         // operations qualify. Leave every possible budget failure to the real
         // frame so that the failing instruction and its guest trace are exact.
-        internal bool TryScalarAccess(MethodDefinition method, object? input, bool construct, out object? result)
+        internal bool TryScalarAccess(MethodDefinition method, object? input, bool construct, EvaluationStack stack)
         {
-            result = null;
             if (!directCalls.TryGetValue(method, out var cache) || cache?.ScalarField is not { } field ||
                 method.IsConstructor != construct ||
                 !initializedTypes.ContainsKey(method.DeclaringType)) return false;
@@ -444,7 +444,7 @@ namespace ManagedILInterpreter
             WideValue word;
             if (construct)
             {
-                if (!WideValue.TryRead(input, cache.ScalarKind, out word)) return false;
+                if (stack.Count == 0 || !stack.TryNumber(0, cache.ScalarKind, out word)) return false;
             }
             else if (input is GuestObject.ScalarValue snapshot && snapshot.Field == field)
                 word = snapshot.Word;
@@ -452,7 +452,12 @@ namespace ManagedILInterpreter
                 !item.TryReadScalar(field, cache.ScalarKind, out word)) return false;
 
             instructions += cost;
-            result = construct ? new GuestObject.ScalarValue(field, cache.ScalarKind, word) : word.Box(cache.ScalarKind);
+            if (construct)
+            {
+                stack.Drop();
+                stack.Push(new GuestObject.ScalarValue(field, cache.ScalarKind, word));
+            }
+            else stack.PushNumber(word, cache.ScalarKind);
             return true;
         }
 
