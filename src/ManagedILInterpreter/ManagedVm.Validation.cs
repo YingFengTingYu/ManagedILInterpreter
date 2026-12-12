@@ -20,7 +20,7 @@ namespace ManagedILInterpreter
             internal Int32Plan? Int32;
         }
 
-        private readonly ConditionalWeakTable<MethodDefinition, MethodValidation> validation = new();
+        private readonly PortableResettableWeakTable<MethodDefinition, MethodValidation> validation = new();
 
         // Cecil 0.11 reads MethodImplAttributes.Async but does not name the flag.
         internal static bool IsRuntimeAsync(MethodDefinition method) =>
@@ -29,7 +29,7 @@ namespace ManagedILInterpreter
         private void ValidateMethodBody(MethodDefinition method)
         {
             ManagedBcl.PrepareDynamicMethod(this, method);
-            var state = validation.GetOrCreateValue(method);
+            var state = validation.GetValue(method, static _ => new());
             if (state.Body)
             {
                 return;
@@ -117,6 +117,7 @@ namespace ManagedILInterpreter
                     continue;
                 }
 
+                if (IsVirtualPythonTerminalProbe(method)) continue;
                 CheckInitializers(method.DeclaringType);
                 if (IsRuntimeAsync(method) && !method.HasBody)
                 {
@@ -213,7 +214,7 @@ namespace ManagedILInterpreter
             {
                 if (assemblies.IsStreamModule(method.Module))
                 {
-                    validation.GetOrCreateValue(method).Reachable = true;
+                    validation.GetValue(method, static _ => new()).Reachable = true;
                 }
             }
         }

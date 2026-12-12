@@ -49,7 +49,7 @@ namespace ManagedILInterpreter
             BclDelegate? selector = null;
             if (keyed)
             {
-                ArgumentNullException.ThrowIfNull(args[1], "keySelector");
+                PortableHostGuards.ThrowIfNull(args[1], "keySelector");
                 selector = args[1] as BclDelegate ?? throw new InvalidCastException("Expected a key selector.");
             }
             object? SelectKey(object? item) => selector is null ? item :

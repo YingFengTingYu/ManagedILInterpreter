@@ -1,8 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework Condition="'$(PortableBuildProbe)' != 'true' and '$(PortablePackage)' != 'true'">net10.0</TargetFramework>
+        <TargetFramework Condition="'$(PortableBuildProbe)' == 'true'">netstandard2.0</TargetFramework>
+        <TargetFrameworks Condition="'$(PortablePackage)' == 'true' and '$(PortableBuildProbe)' != 'true'">net10.0;netstandard2.0</TargetFrameworks>
         <Nullable>enable</Nullable>
-        <IsAotCompatible>true</IsAotCompatible>
+        <DefineConstants Condition="'$(FrameTimerProbe)' == 'true'">$(DefineConstants);MANAGEDIL_LEGACY_HOST;MANAGEDIL_FRAME_TIMER_PROBE</DefineConstants>
+        <IsAotCompatible Condition="'$(TargetFramework)' == 'net10.0'">true</IsAotCompatible>
+        <_PortableSkipCatalogFrameworkCheck Condition="'$(TargetFramework)' == 'netstandard2.0'">true</_PortableSkipCatalogFrameworkCheck>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
         <Description>Pure managed IL interpreter for .NET and NativeAOT hosts.</Description>
@@ -11,15 +15,33 @@
     <ItemGroup>
         <InternalsVisibleTo Include="WindEngine.Mod.DotNet" />
         <ProjectReference Include="../../tools/ManagedILInterpreter.Bindings/ManagedILInterpreter.Bindings.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed" />
-        <ProjectReference Include="../../tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" OutputItemType="_WindFrameworkCatalogTool" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeFrameworkVersion;UseAppHost" />
+        <ProjectReference Include="../../tools/ManagedILInterpreter.FrameworkCatalog/ManagedILInterpreter.FrameworkCatalog.csproj" OutputItemType="_WindFrameworkCatalogTool" SetTargetFramework="TargetFramework=net10.0" SkipGetTargetFrameworkProperties="$(_PortableSkipCatalogFrameworkCheck)" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishSelfContained;PublishAot;PublishTrimmed;PublishReadyToRun;PublishSingleFile;RuntimeFrameworkVersion;UseAppHost" />
         <None Include="../../LICENSE" Pack="true" PackagePath="" />
         <None Include="../../README.md" Pack="true" PackagePath="/" />
         <None Include="../../licenses/**/*" Pack="true" PackagePath="licenses/" />
         <AdditionalFiles Include="BclBindings.txt" />
+        <AdditionalFiles Include="BclScalarInterfaces.net10.txt" />
         <PackageReference Include="Mono.Cecil" Version="0.11.6" />
         <PackageReference Include="System.Formats.Nrbf" Version="10.0.15" />
         <!-- Pinned framework metadata input for the host generator, independent of the player's RID. -->
         <PackageDownload Include="Microsoft.NETCore.App.Runtime.win-x64" Version="[$(_WindFrameworkCatalogVersion)]" />
+    </ItemGroup>
+    <!-- The modern default is unchanged. PortablePackage opts into both real target frameworks;
+         PortableBuildProbe can build the .NET Standard asset independently for compatibility tests. -->
+    <ItemGroup Condition="'$(TargetFramework)' != 'netstandard2.0'">
+        <Compile Remove="PortableCompression/**/*.cs" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.0'">
+        <PackageReference Include="SharpZipLib" Version="1.4.2" />
+        <PackageReference Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
+        <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <PackageReference Include="System.Text.Encoding.CodePages" Version="10.0.15" />
+        <PackageReference Include="System.Reflection.Metadata" Version="10.0.15" />
+        <PackageReference Include="System.Threading.Channels" Version="10.0.15" />
+        <PackageReference Include="System.Collections.Immutable" Version="10.0.15" />
+        <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="10.0.15" />
+        <PackageReference Include="Microsoft.VisualBasic" Version="10.3.0" />
     </ItemGroup>
     <Target Name="_WindIncludeFrameworkCatalog" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
         <ItemGroup>

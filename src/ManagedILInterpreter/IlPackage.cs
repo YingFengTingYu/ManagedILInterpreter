@@ -11,12 +11,12 @@ public sealed class IlPackage
     public IlPackage(string entryPoint, IReadOnlyDictionary<string, byte[]> files)
     {
         ValidatePath(entryPoint);
-        ArgumentNullException.ThrowIfNull(files);
+        PortableHostGuards.ThrowIfNull(files);
         var snapshot = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var (path, bytes) in files)
         {
             ValidatePath(path);
-            ArgumentNullException.ThrowIfNull(bytes);
+            PortableHostGuards.ThrowIfNull(bytes);
             snapshot.Add(path, (byte[])bytes.Clone());
         }
         if (!snapshot.ContainsKey(entryPoint))
@@ -38,7 +38,7 @@ public sealed class IlPackage
 
     private static void ValidatePath(string path)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        PortableHostGuards.ThrowIfNullOrWhiteSpace(path);
         if (path.Contains('\\') || path.Contains(':') || path.Any(char.IsControl) ||
             path.Split('/').Any(segment => segment is "" or "." or ".."))
             throw new ArgumentException($"Expected a package-relative path, got '{path}'.", nameof(path));

@@ -20,7 +20,7 @@ internal partial class ManagedVm
     private bool TryRunInt32(MethodDefinition method, object?[] values, out int result)
     {
         result = 0;
-        var state = validation.GetOrCreateValue(method);
+        var state = validation.GetValue(method, static _ => new());
         if (!state.CheckedInt32)
         {
             // The outer dispatch already ran module/type initialization. Only inline

@@ -85,7 +85,7 @@ namespace ManagedILInterpreter
             bool moduleQuery = site.DeclaringType.FullName == "System.Reflection.Module";
             string parameter = moduleQuery ? "className" : "name";
             string? name = (string?)args[0];
-            ArgumentException.ThrowIfNullOrEmpty(name, parameter);
+            PortableHostGuards.ThrowIfNullOrEmpty(name, parameter);
             if (name.Length > 16384) throw new VmLimitException("Reflected type name exceeds the mod size limit.");
             bool throws = args.Length > 1 && (!moduleQuery || args.Length == 3) && args[1] is true;
             bool ignore = args.Length == 3 ? args[2] is true : moduleQuery && args.Length == 2 && args[1] is true;

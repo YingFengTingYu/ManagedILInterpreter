@@ -69,25 +69,41 @@ namespace ManagedILInterpreter
 
             public override int Read(byte[] buffer, int offset, int count)
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                PortableHostIO.ValidateBufferArguments(buffer, offset, count);
+#else
                 ValidateBufferArguments(buffer, offset, count);
+#endif
                 return Read(buffer.AsSpan(offset, count));
             }
 
+#if NETSTANDARD2_0
+            public int Read(Span<byte> buffer)
+#else
             public override int Read(Span<byte> buffer)
+#endif
             {
-                ObjectDisposedException.ThrowIf(closed, this);
+                PortableHostGuards.ThrowIfDisposed(closed, this);
                 return CanRead ? 0 : throw new NotSupportedException("The console stream does not support reading.");
             }
 
             public override void Write(byte[] buffer, int offset, int count)
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                PortableHostIO.ValidateBufferArguments(buffer, offset, count);
+#else
                 ValidateBufferArguments(buffer, offset, count);
+#endif
                 Write(buffer.AsSpan(offset, count));
             }
 
+#if NETSTANDARD2_0
+            public void Write(ReadOnlySpan<byte> buffer)
+#else
             public override void Write(ReadOnlySpan<byte> buffer)
+#endif
             {
-                ObjectDisposedException.ThrowIf(closed, this);
+                PortableHostGuards.ThrowIfDisposed(closed, this);
                 if (writer == null)
                 {
                     throw new NotSupportedException("The console stream does not support writing.");
@@ -97,7 +113,7 @@ namespace ManagedILInterpreter
 
             public override void Flush()
             {
-                ObjectDisposedException.ThrowIf(closed, this);
+                PortableHostGuards.ThrowIfDisposed(closed, this);
                 writer?.Flush();
             }
 

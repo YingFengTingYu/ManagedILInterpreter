@@ -60,7 +60,7 @@ namespace ManagedILInterpreter
                         return true;
                     case "SetOffset" when args is [int offset]:
                         EnsureEmitTypeOpen(definition.DeclaringType);
-                        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+                        PortableHostGuards.ThrowIfNegative(offset);
                         definition.Offset = offset;
                         return true;
                     case "SetCustomAttribute" when args.Length == 1:
@@ -163,7 +163,7 @@ namespace ManagedILInterpreter
                 {
                     var type = EditableEmitType(target);
                     var body = EmitAccessor(args[0], type, "methodInfoBody");
-                    ArgumentNullException.ThrowIfNull(args[1], "methodInfoDeclaration");
+                    PortableHostGuards.ThrowIfNull(args[1], "methodInfoDeclaration");
                     if (args[1] is not BclMethod { Metadata.IsVirtual: true } declaration)
                         throw new ArgumentException("The declaration must be a virtual method.", "methodInfoDeclaration");
                     CheckLength(body.Overrides.Count + 1);
@@ -329,7 +329,7 @@ namespace ManagedILInterpreter
 
         private static MethodDefinition EmitAccessor(object? value, TypeDefinition type, string argumentName)
         {
-            ArgumentNullException.ThrowIfNull(value, argumentName);
+            PortableHostGuards.ThrowIfNull(value, argumentName);
             if (value is not BclMethod { EmitType.Name: "MethodBuilder" } method || method.Metadata.DeclaringType != type)
                 throw new ArgumentException("The method must be defined by this type builder.", argumentName);
             return method.Metadata;
@@ -490,7 +490,7 @@ namespace ManagedILInterpreter
 
         private static string EmitMemberName(object? value, string argumentName)
         {
-            ArgumentNullException.ThrowIfNull(value, argumentName);
+            PortableHostGuards.ThrowIfNull(value, argumentName);
             var name = (string)value;
             if (name.Length == 0 || name.Contains('\0')) throw new ArgumentException("Invalid member name.", argumentName);
             CheckLength(name.Length);
@@ -499,7 +499,7 @@ namespace ManagedILInterpreter
 
         private static TypeReference EmitSignatureType(object? value, string argumentName, bool allowVoid)
         {
-            ArgumentNullException.ThrowIfNull(value, argumentName);
+            PortableHostGuards.ThrowIfNull(value, argumentName);
             if (value is not BclType { Signature: null } type || !allowVoid && type.Metadata.MetadataType == MetadataType.Void)
                 throw new ArgumentException("Invalid signature type.", argumentName);
             return type.Metadata;
@@ -573,7 +573,7 @@ namespace ManagedILInterpreter
 
         private static void AddEmitCustomAttribute(ManagedVm vm, ModuleDefinition module, ICustomAttributeProvider provider, object? builder)
         {
-            ArgumentNullException.ThrowIfNull(builder, "customBuilder");
+            PortableHostGuards.ThrowIfNull(builder, "customBuilder");
             if (builder is not AttributeBuilderData attribute) throw new ArgumentException("Invalid attribute builder.", "customBuilder");
             var constructor = attribute.Constructor;
             var metadata = new CustomAttribute(MemberSite(constructor.Metadata, constructor.DeclaringType));

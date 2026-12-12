@@ -46,7 +46,7 @@ namespace ManagedILInterpreter
             TypeReference type;
             if (write || existing)
             {
-                ArgumentNullException.ThrowIfNull(instance, "structure");
+                PortableHostGuards.ThrowIfNull(instance, "structure");
                 type = RuntimeTypeOf(vm, method.Module, instance) ?? throw new ArgumentException("Unknown structure type.");
                 if (existing && type.IsValueType)
                 {

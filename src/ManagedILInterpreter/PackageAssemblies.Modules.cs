@@ -74,18 +74,40 @@ namespace ManagedILInterpreter
         // Cecil 0.11.6 lazily opens File rows relative to the host file system. Its
         // reader for a standalone netmodule leaves the owning assembly unset. Bind both
         // sides before resolving types, using only images from this IlPackage.
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+        private static class CecilModuleFields
+        {
+            internal static readonly System.Reflection.FieldInfo Modules =
+                PortableHostReflection.Field(typeof(AssemblyDefinition), "modules");
+            internal static readonly System.Reflection.FieldInfo Owner =
+                PortableHostReflection.Field(typeof(ModuleDefinition), "assembly");
+        }
+
+        private static void SetCecilModules(AssemblyDefinition assembly, Collection<ModuleDefinition> modules) =>
+            CecilModuleFields.Modules.SetValue(assembly, modules);
+
+        private static void SetCecilOwner(ModuleDefinition module, AssemblyDefinition assembly) =>
+            CecilModuleFields.Owner.SetValue(module, assembly);
+#else
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "modules")]
         private static extern ref Collection<ModuleDefinition> CecilModules(AssemblyDefinition assembly);
 
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "assembly")]
         private static extern ref AssemblyDefinition CecilOwner(ModuleDefinition module);
 
+        private static void SetCecilModules(AssemblyDefinition assembly, Collection<ModuleDefinition> modules) =>
+            CecilModules(assembly) = modules;
+
+        private static void SetCecilOwner(ModuleDefinition module, AssemblyDefinition assembly) =>
+            CecilOwner(module) = assembly;
+#endif
+
         private void ReadLinkedModules(PEReader manifest, MetadataReader metadata, AssemblyDefinition assembly, IlPackage package,
             string path, HashSet<string> linkedPaths, IAssemblyResolver? streamResolver)
         {
             if (metadata.AssemblyFiles.Count == 0) return;
             var modules = new Collection<ModuleDefinition> { assembly.MainModule };
-            CecilModules(assembly) = modules;
+            SetCecilModules(assembly, modules);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { assembly.MainModule.Name };
             int entryPoint = manifest.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress;
             foreach (var handle in metadata.AssemblyFiles)
@@ -102,7 +124,7 @@ namespace ManagedILInterpreter
                     throw new BadImageFormatException($"Unexpected module identity in '{file.Path}'.");
 
                 var module = ReadModuleImage(data, this);
-                CecilOwner(module) = assembly;
+                SetCecilOwner(module, assembly);
                 modules.Add(module);
                 AddModuleImage(module, package, data, file.Path);
                 PrepareGlobalReferences(module, child);

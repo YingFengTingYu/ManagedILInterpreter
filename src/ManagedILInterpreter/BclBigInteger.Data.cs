@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using ManagedILInterpreter.PortableScalar;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -34,7 +35,11 @@ namespace ManagedILInterpreter
                     case [BclSpan { ReadOnly: true } bytes, bool unsigned, bool bigEndian]
                         when Matches(bytes.Type, method.Parameters[0].ParameterType):
                         ChargeBigInteger(vm, 8L * bytes.Length, bytes.Length);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                        number = PortableBigInteger.Read(SpanInput<byte>(vm, bytes), unsigned, bigEndian);
+#else
                         number = new BigInteger(SpanInput<byte>(vm, bytes), unsigned, bigEndian);
+#endif
                         break;
                     default: return false;
                 }
@@ -46,28 +51,33 @@ namespace ManagedILInterpreter
             switch (method.Name, args)
             {
                 case ("GetByteCount", [bool unsigned]):
-                    result = value.GetByteCount(unsigned);
+                    result = BigIntegerByteCount(value, unsigned);
                     return true;
                 case ("ToByteArray", []):
                 case ("ToByteArray", [bool, bool]):
                     bool isUnsigned = args.Length != 0 && (bool)args[0]!;
-                    int length = value.GetByteCount(isUnsigned);
+                    int length = BigIntegerByteCount(value, isUnsigned);
                     CheckLength(length);
                     vm.ChargeBlock(length);
                     result = vm.TrackScalarArray((ArrayType)method.ReturnType,
-                        value.ToByteArray(isUnsigned, args.Length != 0 && (bool)args[1]!));
+                        BigIntegerBytes(value, isUnsigned, args.Length != 0 && (bool)args[1]!));
                     return true;
                 case ("TryWriteBytes", [BclSpan { ReadOnly: false } bytes, VmReference or null, bool unsigned, bool bigEndian])
                     when Matches(bytes.Type, method.Parameters[0].ParameterType):
-                    int required = value.GetByteCount(unsigned);
+                    int required = BigIntegerByteCount(value, unsigned);
                     int written = 0;
                     bool success = bytes.Length >= required;
                     if (success)
                     {
                         CheckLength(required);
                         vm.ChargeBlock(required);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                        var buffer = PortableBigInteger.ToByteArray(value, unsigned, bigEndian);
+                        written = buffer.Length;
+#else
                         var buffer = new byte[required];
                         success = value.TryWriteBytes(buffer, out written, unsigned, bigEndian);
+#endif
                         WriteFormattedNumber(vm, bytes, buffer, written);
                     }
                     ((VmReference?)args[1] ?? throw new NullReferenceException()).Value = written;
@@ -77,9 +87,66 @@ namespace ManagedILInterpreter
             return false;
         }
 
+        private static int BigIntegerByteCount(BigInteger value, bool unsigned)
+        {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+            return PortableBigInteger.ToByteArray(value, unsigned, big: false).Length;
+#else
+            return value.GetByteCount(unsigned);
+#endif
+        }
+
+        private static byte[] BigIntegerBytes(BigInteger value, bool unsigned, bool big)
+        {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+            return PortableBigInteger.ToByteArray(value, unsigned, big);
+#else
+            return value.ToByteArray(unsigned, big);
+#endif
+        }
+
         private static object BigIntegerParseValue(ManagedVm vm, TypeReference source, object? input, NumberStyles? styles,
-            IFormatProvider provider, bool attempt, VmReference? destination) =>
-            ParseNumberValue<BigInteger>(vm, source, input, styles, provider, attempt, destination);
+            IFormatProvider provider, bool attempt, VmReference? destination)
+        {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+            string? text;
+            switch (input)
+            {
+                case string or null when source.MetadataType == MetadataType.String:
+                    text = (string?)input;
+                    if (text != null)
+                    {
+                        vm.ChargeBlock(text.Length);
+                        text = (string)vm.PublishString(text)!;
+                    }
+                    break;
+                case BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Char } chars when Matches(chars.Type, source):
+                    text = new string(SpanInput<char>(vm, chars));
+                    break;
+                case BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Byte } bytes when Matches(bytes.Type, source):
+                    var raw = SpanInput<byte>(vm, bytes);
+                    // Decoding only affects the portable parsing path; malformed byte strings are invalid input.
+                    try { text = PortableBigInteger.StrictUtf8.GetString(raw); }
+                    catch (System.Text.DecoderFallbackException)
+                    {
+                        // Preserve style validation precedence even for malformed text.
+                        PortableBigInteger.Parse("", styles, provider, attempt: true, out _);
+                        if (!attempt) throw new FormatException("Input was not in a correct format.");
+                        (destination ?? throw new NullReferenceException()).Value = BigInteger.Zero;
+                        return false;
+                    }
+                    break;
+                default: throw new VmFaultException("Expected text matching the numeric parse interface.");
+            }
+            if (text != null) provider = CheckBigIntegerText(vm, text.AsSpan(), styles, provider);
+            bool success = PortableBigInteger.Parse(text, styles, provider, attempt, out var number);
+            if (!attempt) return number;
+            (destination ?? throw new NullReferenceException()).Value = number;
+            return success;
+#else
+            return ParseNumberValue<BigInteger>(vm, source, input, styles, provider, attempt, destination);
+#endif
+        }
 
         private static NumberFormatInfo CheckBigIntegerText(ManagedVm vm, ReadOnlySpan<char> text, NumberStyles? styles,
             IFormatProvider provider)
@@ -88,7 +155,7 @@ namespace ManagedILInterpreter
             var style = styles ?? NumberStyles.Integer;
             long digits = text.Length;
             bool hex = (style & NumberStyles.AllowHexSpecifier) != 0;
-            bool binary = (style & NumberStyles.AllowBinarySpecifier) != 0;
+            bool binary = (style & PortableBigInteger.AllowBinary) != 0;
             if (!hex && !binary && (style & NumberStyles.AllowExponent) != 0)
             {
                 // An exponent can request a large decimal buffer even when the input is short.
@@ -108,7 +175,7 @@ namespace ManagedILInterpreter
             // Scanning backwards also bounds the cost of overlapping candidates with long culture signs.
             for (int i = text.Length - 1; i > 0; i--)
             {
-                if (!char.IsAsciiDigit(text[i]))
+                if (!CharBits.IsAsciiDigit(text[i]))
                 {
                     value = 0;
                     place = 1;
@@ -130,7 +197,7 @@ namespace ManagedILInterpreter
             long exponent = 0;
             foreach (char digit in digits)
             {
-                if (!char.IsAsciiDigit(digit)) break;
+                if (!CharBits.IsAsciiDigit(digit)) break;
                 exponent = 10 * exponent + digit - '0';
                 if (exponent >= MaxBigIntegerBits) break;
             }
@@ -140,10 +207,21 @@ namespace ManagedILInterpreter
         private static string FormatBigInteger(ManagedVm vm, BigInteger value, string? format, IFormatProvider provider)
         {
             var info = CheckBigIntegerFormat(vm, value, format.AsSpan(), provider);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+            var result = PortableNumericFormatting.FormatBigInteger(value, format, info);
+#else
             var result = value.ToString(format, info);
+#endif
             CheckLength(result.Length);
             vm.ChargeBlock(result.Length);
             return result;
+        }
+
+        private static bool DecimalFormatDigits(ReadOnlySpan<char> value)
+        {
+            foreach (char c in value)
+                if (!CharBits.IsAsciiDigit(c)) return false;
+            return true;
         }
 
         private static NumberFormatInfo CheckBigIntegerFormat(ManagedVm vm, BigInteger value, ReadOnlySpan<char> format,
@@ -154,7 +232,7 @@ namespace ManagedILInterpreter
             long bits = BigIntegerBits(value);
             long limbs = BigIntegerLimbs(bits);
             char specifier = format.IsEmpty ? 'G' : char.ToUpperInvariant(format[0]);
-            bool standard = format.IsEmpty || char.IsAsciiLetter(format[0]) && !format[1..].ContainsAnyExceptInRange('0', '9');
+            bool standard = format.IsEmpty || CharBits.IsAsciiLetter(format[0]) && DecimalFormatDigits(format[1..]);
             bool hex = standard && specifier == 'X', binary = standard && specifier == 'B';
             long digits = binary ? bits + 1 : hex ? (bits + 4) / 4 : (bits * 302 + 999) / 1000 + 1;
             long size = digits;

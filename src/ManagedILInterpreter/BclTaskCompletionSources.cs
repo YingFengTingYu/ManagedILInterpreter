@@ -14,9 +14,22 @@ namespace ManagedILInterpreter
         private sealed record GuestCompletionSource(TypeReference Type, GuestTask Task) : IFrameworkValue;
 
         private sealed class GuestTaskCanceledException(GuestTask task, object? token)
+#if NETSTANDARD2_0
+            : TaskCanceledException(CancellationCarrier(NativeCancellationToken(token))), ICancellationError, IFrameworkValue
+#else
             : TaskCanceledException(CanceledMessage, null, NativeCancellationToken(token)), ICancellationError, IFrameworkValue
+#endif
         {
+#if NETSTANDARD2_0
+            private static Task CancellationCarrier(CancellationToken token)
+            {
+                var source = new TaskCompletionSource<bool>();
+                source.TrySetCanceled(token);
+                return source.Task;
+            }
+#else
             private static readonly string CanceledMessage = new TaskCanceledException().Message;
+#endif
             public TypeReference Type { get; } = new("System.Threading.Tasks", "TaskCanceledException", task.Type.Module, task.Type.Module.TypeSystem.CoreLibrary);
             public GuestTask GuestTask { get; } = task;
             public object TokenValue => token ?? CancellationToken.None;
@@ -158,7 +171,7 @@ namespace ManagedILInterpreter
             }
             else if (method.Name is "SetFromTask" or "TrySetFromTask")
             {
-                ArgumentNullException.ThrowIfNull(args[0], "completedTask");
+                PortableHostGuards.ThrowIfNull(args[0], "completedTask");
                 completedTask = args[0] as GuestTask ?? throw new InvalidCastException();
                 if (!completedTask.Completed)
                 {
@@ -211,7 +224,7 @@ namespace ManagedILInterpreter
         {
             if (parameter is not GenericInstanceType list)
             {
-                ArgumentNullException.ThrowIfNull(value, "exception");
+                PortableHostGuards.ThrowIfNull(value, "exception");
                 if (!vm.IsInstance(value, parameter, GenericContext.Empty))
                 {
                     throw new InvalidCastException();
@@ -220,7 +233,7 @@ namespace ManagedILInterpreter
                 return [new GuestTaskError(value, vm.ExceptionTrace(value))];
             }
 
-            ArgumentNullException.ThrowIfNull(value, "exceptions");
+            PortableHostGuards.ThrowIfNull(value, "exceptions");
             var element = list.GenericArguments[0];
             var errors = new List<object>();
             foreach (var error in LinqSource(vm, list, element, value))

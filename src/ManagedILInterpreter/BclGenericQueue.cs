@@ -1,28 +1,33 @@
 using System.Collections;
 using Mono.Cecil;
+#if NETSTANDARD2_0
+using GuestQueueStorage = ManagedILInterpreter.PortableQueue<object?>;
+#else
+using GuestQueueStorage = System.Collections.Generic.Queue<object?>;
+#endif
 
 namespace ManagedILInterpreter
 {
     internal static partial class ManagedBcl
     {
         private const string GenericQueueName = "System.Collections.Generic.Queue`1";
-        private sealed record GenericQueue(GenericInstanceType QueueType, Queue<object?> Items) : IFrameworkValue
+        private sealed record GenericQueue(GenericInstanceType QueueType, GuestQueueStorage Items) : IFrameworkValue
         {
             public TypeReference Type => QueueType;
             internal TypeReference Element => QueueType.GenericArguments[0];
         }
 
-        private sealed class QueueCursor(TypeReference type, TypeReference element, Queue<object?>.Enumerator cursor) : IFrameworkValue
+        private sealed class QueueCursor(TypeReference type, TypeReference element, GuestQueueStorage.Enumerator cursor) : IFrameworkValue
         {
             public TypeReference Type => type;
             internal TypeReference Element => element;
-            internal Queue<object?>.Enumerator Cursor = cursor;
+            internal GuestQueueStorage.Enumerator Cursor = cursor;
             internal QueueCursor Copy() => (QueueCursor)MemberwiseClone();
             internal void Reset()
             {
                 IEnumerator boxed = Cursor;
                 boxed.Reset();
-                Cursor = (Queue<object?>.Enumerator)boxed;
+                Cursor = (GuestQueueStorage.Enumerator)boxed;
             }
         }
 
@@ -43,7 +48,7 @@ namespace ManagedILInterpreter
                 if (p.Count == 1 && p[0].ParameterType.MetadataType == MetadataType.Int32)
                 {
                     int capacity = (int)args[0]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+                    PortableHostGuards.ThrowIfNegative(capacity);
                     CheckLength(capacity);
                     queue.Items.EnsureCapacity(capacity);
                 }
@@ -102,7 +107,7 @@ namespace ManagedILInterpreter
                 case ("get_Count", 0): result = q.Items.Count; return true;
                 case ("EnsureCapacity", 1) when p[0].ParameterType.MetadataType == MetadataType.Int32:
                     int size = (int)args[0]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(size); CheckLength(size);
+                    PortableHostGuards.ThrowIfNegative(size); CheckLength(size);
                     result = q.Items.EnsureCapacity(size); return true;
                 case ("TrimExcess", 0): q.Items.TrimExcess(); return true;
                 case ("CopyTo", 2) when (p[0].ParameterType is ArrayType dest && Matches(dest.ElementType, q.Element) ||
@@ -110,7 +115,7 @@ namespace ManagedILInterpreter
                                 p[1].ParameterType.MetadataType == MetadataType.Int32:
                     var destination = (Array?)args[0] ?? throw new ArgumentNullException("array");
                     int offset = (int)args[1]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(offset);
+                    PortableHostGuards.ThrowIfNegative(offset);
                     if (q.Items.Count > destination.Length - offset)
                     {
                         throw new ArgumentException("The destination array is too small.");

@@ -1,5 +1,10 @@
 using System.Collections;
 using Mono.Cecil;
+#if NETSTANDARD2_0
+using GuestSetStorage = ManagedILInterpreter.PortableGuestSet<object?>;
+#else
+using GuestSetStorage = System.Collections.Generic.HashSet<object?>;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -160,7 +165,7 @@ namespace ManagedILInterpreter
             {
                 return false;
             }
-            ArgumentNullException.ThrowIfNull(args[0], "source");
+            PortableHostGuards.ThrowIfNull(args[0], "source");
             var source = LinqSource(vm, sourceType, element, args[0]!);
             var output = method.ReturnType;
             var parameters = method.Parameters;
@@ -246,7 +251,7 @@ namespace ManagedILInterpreter
                     (args.Length == 1 || IsFrameworkGeneric(parameters[1].ParameterType, EqualityInterface, element)):
                     var comparer = args.Length == 2 ? args[1] : null;
                     var comparerType = MakeContract(element, "System.Collections.Generic", "IEqualityComparer`1");
-                    var unique = new BclSet(hashSet, new HashSet<object?>(ResolveEqualityComparer(vm, element, comparerType, comparer)), comparer);
+                    var unique = new BclSet(hashSet, new GuestSetStorage(ResolveEqualityComparer(vm, element, comparerType, comparer)), comparer);
                     foreach (var value in source)
                     {
                         vm.Tick();
@@ -283,7 +288,7 @@ namespace ManagedILInterpreter
 
             BclDelegate Delegate()
             {
-                ArgumentNullException.ThrowIfNull(args[1], method.Name == "Select" ? "selector" : "predicate");
+                PortableHostGuards.ThrowIfNull(args[1], method.Name == "Select" ? "selector" : "predicate");
                 return args[1] as BclDelegate ?? throw new InvalidCastException("Expected a managed delegate.");
             }
 

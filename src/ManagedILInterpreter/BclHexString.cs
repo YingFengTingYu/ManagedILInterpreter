@@ -25,7 +25,7 @@ namespace ManagedILInterpreter
                     CheckLength(text.Length / 2);
                     vm.ChargeBlock(text.Length);
                     result = text.IsEmpty ? vm.EmptyArray(bytesType.ElementType, GenericContext.Empty) :
-                        vm.TrackScalarArray(bytesType, Convert.FromHexString(text));
+                        vm.TrackScalarArray(bytesType, PortableHostHex.FromHexString(text));
                     return true;
                 }
                 if (args is not [BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Char } source,
@@ -40,7 +40,7 @@ namespace ManagedILInterpreter
                 var chars = SpanInput<char>(vm, source);
                 CheckLength(destination.Length);
                 var decoded = new byte[destination.Length];
-                var status = Convert.FromHexString(chars, decoded, out int charsConsumed, out int bytesWritten);
+                var status = PortableHostHex.FromHexString(chars, decoded, out int charsConsumed, out int bytesWritten);
                 for (int i = 0; i < bytesWritten; i++)
                 {
                     vm.Tick();
@@ -62,8 +62,8 @@ namespace ManagedILInterpreter
                 var bytes = (byte[]?)args[0] ?? throw new ArgumentNullException("inArray");
                 int offset = args.Length == 3 ? (int)args[1]! : 0;
                 int length = args.Length == 3 ? (int)args[2]! : bytes.Length;
-                ArgumentOutOfRangeException.ThrowIfNegative(offset);
-                ArgumentOutOfRangeException.ThrowIfNegative(length);
+                PortableHostGuards.ThrowIfNegative(offset);
+                PortableHostGuards.ThrowIfNegative(length);
                 if (offset > bytes.Length - length) throw new ArgumentOutOfRangeException(nameof(offset));
                 CheckHexLength(length);
                 vm.ChargeBlock(length);
@@ -79,7 +79,7 @@ namespace ManagedILInterpreter
             {
                 return false;
             }
-            result = method.Name == "ToHexString" ? Convert.ToHexString(input) : Convert.ToHexStringLower(input);
+            result = method.Name == "ToHexString" ? PortableHostHex.ToHexString(input) : PortableHostHex.ToHexStringLower(input);
             return true;
         }
 

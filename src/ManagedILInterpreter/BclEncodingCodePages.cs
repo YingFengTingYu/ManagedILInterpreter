@@ -35,7 +35,7 @@ namespace ManagedILInterpreter
             }
             if (method.FullName == "System.Void System.Text.Encoding::RegisterProvider(System.Text.EncodingProvider)")
             {
-                ArgumentNullException.ThrowIfNull(args[0], nameof(provider));
+                PortableHostGuards.ThrowIfNull(args[0], nameof(provider));
                 if (!ReferenceEquals(args[0], CodePagesEncodingProvider.Instance))
                 {
                     throw new NotSupportedException("The mod interpreter supports local registration of the built-in code pages provider.");
@@ -80,7 +80,7 @@ namespace ManagedILInterpreter
                 12000 => Encoding.UTF32,
                 12001 => BigEndianUtf32,
                 20127 => Encoding.ASCII,
-                28591 => Encoding.Latin1,
+                28591 => PortableHostTextIO.Latin1,
                 65001 => Encoding.UTF8,
                 < 0 or > 65535 => throw new ArgumentOutOfRangeException(nameof(codepage), "Valid values are between 0 and 65535, inclusive."),
                 1 or 2 or 3 or 42 => throw new ArgumentException($"{codepage} is not a supported code page.", nameof(codepage)),

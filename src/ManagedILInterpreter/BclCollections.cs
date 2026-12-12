@@ -160,10 +160,10 @@ namespace ManagedILInterpreter
             }
         }
 
-        private sealed class BclDictionary(TypeReference type, IEqualityComparer<object?> equality, object? comparer) : IFrameworkValue
+        private sealed class BclDictionary(TypeReference type, IEqualityComparer<object?> equality, object? comparer, int capacity = 0) : IFrameworkValue
         {
             public TypeReference Type { get; } = type;
-            public readonly Dictionary<object, object?> Items = new(equality);
+            public readonly Dictionary<object, object?> Items = new(capacity, equality);
             public object? Comparer { get; } = comparer;
             public DictionaryView? Keys;
             public DictionaryView? Values;
@@ -337,7 +337,7 @@ namespace ManagedILInterpreter
         private static Array CollectionCopyDestination(object? value, int destinationIndex, int count)
         {
             var destinationArray = (Array?)value ?? throw new ArgumentNullException("destinationArray");
-            ArgumentOutOfRangeException.ThrowIfNegative(destinationIndex);
+            PortableHostGuards.ThrowIfNegative(destinationIndex);
             if (count > destinationArray.Length - destinationIndex)
             {
                 throw new ArgumentException("The destination array has insufficient space.", nameof(destinationArray));

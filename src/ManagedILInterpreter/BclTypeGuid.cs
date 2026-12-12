@@ -10,7 +10,7 @@ namespace ManagedILInterpreter
     internal static partial class ManagedBcl
     {
         // The namespace identifier used by CoreCLR's CorGuidFromNameW.
-        private static readonly byte[] TypeGuidNamespace = new Guid("69f9cbc9-da05-11d1-9408-0000f8083460").ToByteArray(bigEndian: true);
+        private static readonly byte[] TypeGuidNamespace = PortableHostTextIO.GuidBytes(new Guid("69f9cbc9-da05-11d1-9408-0000f8083460"), bigEndian: true);
 
         private static bool TryTypeGuid(ManagedVm vm, TypeReference type, TypeDefinition? definition, out Guid guid)
         {
@@ -49,10 +49,10 @@ namespace ManagedILInterpreter
 
             if ((input.Length & 1) != 0) input.WriteByte(0);
             Span<byte> digest = stackalloc byte[16];
-            MD5.HashData(input.GetBuffer().AsSpan(0, (int)input.Length), digest);
+            PortableHostHash.Md5(input.GetBuffer().AsSpan(0, (int)input.Length), digest);
             digest[6] = (byte)((digest[6] & 0x0F) | 0x30);
             digest[8] = (byte)((digest[8] & 0x3F) | 0x80);
-            guid = new Guid(digest, bigEndian: true);
+            guid = PortableHostTextIO.NewGuid(digest, bigEndian: true);
             return true;
         }
 

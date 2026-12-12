@@ -207,7 +207,7 @@ namespace ManagedILInterpreter
                     source.CopyLeaves(retained, 0);
                 }
             }
-            return retained == null ? source : new BclDelegate(source.Type, retained[suffix..]);
+            return retained == null ? source : new BclDelegate(source.Type, PortableHostCollections.CopyRange(retained, suffix..));
         }
     }
 }

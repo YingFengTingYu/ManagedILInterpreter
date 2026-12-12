@@ -305,7 +305,7 @@ namespace ManagedILInterpreter
             if (names == null || names.Length == 0) return order;
             if (names.Length > count) return null;
             var used = new bool[order.Length];
-            Array.Fill(order, -1, 0, count);
+            order.AsSpan(0, count).Fill(-1);
             for (int i = 0; i < names.Length; i++)
             {
                 vm.Tick();

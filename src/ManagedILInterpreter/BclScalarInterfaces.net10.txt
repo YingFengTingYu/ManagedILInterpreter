@@ -1,0 +1,707 @@
+# .NET 10.0.15 guest scalar interfaces. Do not derive these from the portable host.
+# Format: known <open interface>; shape <owner>; interface <owner> <closed interface>.
+interface System.Array System.Collections.ICollection
+interface System.Array System.Collections.IEnumerable
+interface System.Array System.Collections.IList
+interface System.Array System.Collections.IStructuralComparable
+interface System.Array System.Collections.IStructuralEquatable
+interface System.Array System.ICloneable
+interface System.Boolean System.IComparable
+interface System.Boolean System.IComparable`1<System.Boolean>
+interface System.Boolean System.IConvertible
+interface System.Boolean System.IEquatable`1<System.Boolean>
+interface System.Boolean System.IParsable`1<System.Boolean>
+interface System.Boolean System.ISpanParsable`1<System.Boolean>
+interface System.Byte System.IComparable
+interface System.Byte System.IComparable`1<System.Byte>
+interface System.Byte System.IConvertible
+interface System.Byte System.IEquatable`1<System.Byte>
+interface System.Byte System.IFormattable
+interface System.Byte System.IParsable`1<System.Byte>
+interface System.Byte System.ISpanFormattable
+interface System.Byte System.ISpanParsable`1<System.Byte>
+interface System.Byte System.IUtf8SpanFormattable
+interface System.Byte System.IUtf8SpanParsable`1<System.Byte>
+interface System.Byte System.Numerics.IAdditionOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.IAdditiveIdentity`2<System.Byte,System.Byte>
+interface System.Byte System.Numerics.IBinaryInteger`1<System.Byte>
+interface System.Byte System.Numerics.IBinaryNumber`1<System.Byte>
+interface System.Byte System.Numerics.IBitwiseOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.IComparisonOperators`3<System.Byte,System.Byte,System.Boolean>
+interface System.Byte System.Numerics.IDecrementOperators`1<System.Byte>
+interface System.Byte System.Numerics.IDivisionOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.IEqualityOperators`3<System.Byte,System.Byte,System.Boolean>
+interface System.Byte System.Numerics.IIncrementOperators`1<System.Byte>
+interface System.Byte System.Numerics.IMinMaxValue`1<System.Byte>
+interface System.Byte System.Numerics.IModulusOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.IMultiplicativeIdentity`2<System.Byte,System.Byte>
+interface System.Byte System.Numerics.IMultiplyOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.INumberBase`1<System.Byte>
+interface System.Byte System.Numerics.INumber`1<System.Byte>
+interface System.Byte System.Numerics.IShiftOperators`3<System.Byte,System.Int32,System.Byte>
+interface System.Byte System.Numerics.ISubtractionOperators`3<System.Byte,System.Byte,System.Byte>
+interface System.Byte System.Numerics.IUnaryNegationOperators`2<System.Byte,System.Byte>
+interface System.Byte System.Numerics.IUnaryPlusOperators`2<System.Byte,System.Byte>
+interface System.Byte System.Numerics.IUnsignedNumber`1<System.Byte>
+interface System.Char System.IComparable
+interface System.Char System.IComparable`1<System.Char>
+interface System.Char System.IConvertible
+interface System.Char System.IEquatable`1<System.Char>
+interface System.Char System.IFormattable
+interface System.Char System.IParsable`1<System.Char>
+interface System.Char System.ISpanFormattable
+interface System.Char System.ISpanParsable`1<System.Char>
+interface System.Char System.IUtf8SpanFormattable
+interface System.Char System.IUtf8SpanParsable`1<System.Char>
+interface System.Char System.Numerics.IAdditionOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.IAdditiveIdentity`2<System.Char,System.Char>
+interface System.Char System.Numerics.IBinaryInteger`1<System.Char>
+interface System.Char System.Numerics.IBinaryNumber`1<System.Char>
+interface System.Char System.Numerics.IBitwiseOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.IComparisonOperators`3<System.Char,System.Char,System.Boolean>
+interface System.Char System.Numerics.IDecrementOperators`1<System.Char>
+interface System.Char System.Numerics.IDivisionOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.IEqualityOperators`3<System.Char,System.Char,System.Boolean>
+interface System.Char System.Numerics.IIncrementOperators`1<System.Char>
+interface System.Char System.Numerics.IMinMaxValue`1<System.Char>
+interface System.Char System.Numerics.IModulusOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.IMultiplicativeIdentity`2<System.Char,System.Char>
+interface System.Char System.Numerics.IMultiplyOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.INumberBase`1<System.Char>
+interface System.Char System.Numerics.INumber`1<System.Char>
+interface System.Char System.Numerics.IShiftOperators`3<System.Char,System.Int32,System.Char>
+interface System.Char System.Numerics.ISubtractionOperators`3<System.Char,System.Char,System.Char>
+interface System.Char System.Numerics.IUnaryNegationOperators`2<System.Char,System.Char>
+interface System.Char System.Numerics.IUnaryPlusOperators`2<System.Char,System.Char>
+interface System.Char System.Numerics.IUnsignedNumber`1<System.Char>
+interface System.DateTime System.IComparable
+interface System.DateTime System.IComparable`1<System.DateTime>
+interface System.DateTime System.IConvertible
+interface System.DateTime System.IEquatable`1<System.DateTime>
+interface System.DateTime System.IFormattable
+interface System.DateTime System.IParsable`1<System.DateTime>
+interface System.DateTime System.ISpanFormattable
+interface System.DateTime System.ISpanParsable`1<System.DateTime>
+interface System.DateTime System.IUtf8SpanFormattable
+interface System.DateTime System.Runtime.Serialization.ISerializable
+interface System.DateTimeOffset System.IComparable
+interface System.DateTimeOffset System.IComparable`1<System.DateTimeOffset>
+interface System.DateTimeOffset System.IEquatable`1<System.DateTimeOffset>
+interface System.DateTimeOffset System.IFormattable
+interface System.DateTimeOffset System.IParsable`1<System.DateTimeOffset>
+interface System.DateTimeOffset System.ISpanFormattable
+interface System.DateTimeOffset System.ISpanParsable`1<System.DateTimeOffset>
+interface System.DateTimeOffset System.IUtf8SpanFormattable
+interface System.DateTimeOffset System.Runtime.Serialization.IDeserializationCallback
+interface System.DateTimeOffset System.Runtime.Serialization.ISerializable
+interface System.Decimal System.IComparable
+interface System.Decimal System.IComparable`1<System.Decimal>
+interface System.Decimal System.IConvertible
+interface System.Decimal System.IEquatable`1<System.Decimal>
+interface System.Decimal System.IFormattable
+interface System.Decimal System.IParsable`1<System.Decimal>
+interface System.Decimal System.ISpanFormattable
+interface System.Decimal System.ISpanParsable`1<System.Decimal>
+interface System.Decimal System.IUtf8SpanFormattable
+interface System.Decimal System.IUtf8SpanParsable`1<System.Decimal>
+interface System.Decimal System.Numerics.IAdditionOperators`3<System.Decimal,System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IAdditiveIdentity`2<System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IComparisonOperators`3<System.Decimal,System.Decimal,System.Boolean>
+interface System.Decimal System.Numerics.IDecrementOperators`1<System.Decimal>
+interface System.Decimal System.Numerics.IDivisionOperators`3<System.Decimal,System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IEqualityOperators`3<System.Decimal,System.Decimal,System.Boolean>
+interface System.Decimal System.Numerics.IFloatingPointConstants`1<System.Decimal>
+interface System.Decimal System.Numerics.IFloatingPoint`1<System.Decimal>
+interface System.Decimal System.Numerics.IIncrementOperators`1<System.Decimal>
+interface System.Decimal System.Numerics.IMinMaxValue`1<System.Decimal>
+interface System.Decimal System.Numerics.IModulusOperators`3<System.Decimal,System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IMultiplicativeIdentity`2<System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IMultiplyOperators`3<System.Decimal,System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.INumberBase`1<System.Decimal>
+interface System.Decimal System.Numerics.INumber`1<System.Decimal>
+interface System.Decimal System.Numerics.ISignedNumber`1<System.Decimal>
+interface System.Decimal System.Numerics.ISubtractionOperators`3<System.Decimal,System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IUnaryNegationOperators`2<System.Decimal,System.Decimal>
+interface System.Decimal System.Numerics.IUnaryPlusOperators`2<System.Decimal,System.Decimal>
+interface System.Decimal System.Runtime.Serialization.IDeserializationCallback
+interface System.Decimal System.Runtime.Serialization.ISerializable
+interface System.Double System.IComparable
+interface System.Double System.IComparable`1<System.Double>
+interface System.Double System.IConvertible
+interface System.Double System.IEquatable`1<System.Double>
+interface System.Double System.IFormattable
+interface System.Double System.IParsable`1<System.Double>
+interface System.Double System.ISpanFormattable
+interface System.Double System.ISpanParsable`1<System.Double>
+interface System.Double System.IUtf8SpanFormattable
+interface System.Double System.IUtf8SpanParsable`1<System.Double>
+interface System.Double System.Numerics.IAdditionOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.IAdditiveIdentity`2<System.Double,System.Double>
+interface System.Double System.Numerics.IBinaryFloatingPointIeee754`1<System.Double>
+interface System.Double System.Numerics.IBinaryNumber`1<System.Double>
+interface System.Double System.Numerics.IBitwiseOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.IComparisonOperators`3<System.Double,System.Double,System.Boolean>
+interface System.Double System.Numerics.IDecrementOperators`1<System.Double>
+interface System.Double System.Numerics.IDivisionOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.IEqualityOperators`3<System.Double,System.Double,System.Boolean>
+interface System.Double System.Numerics.IExponentialFunctions`1<System.Double>
+interface System.Double System.Numerics.IFloatingPointConstants`1<System.Double>
+interface System.Double System.Numerics.IFloatingPointIeee754`1<System.Double>
+interface System.Double System.Numerics.IFloatingPoint`1<System.Double>
+interface System.Double System.Numerics.IHyperbolicFunctions`1<System.Double>
+interface System.Double System.Numerics.IIncrementOperators`1<System.Double>
+interface System.Double System.Numerics.ILogarithmicFunctions`1<System.Double>
+interface System.Double System.Numerics.IMinMaxValue`1<System.Double>
+interface System.Double System.Numerics.IModulusOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.IMultiplicativeIdentity`2<System.Double,System.Double>
+interface System.Double System.Numerics.IMultiplyOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.INumberBase`1<System.Double>
+interface System.Double System.Numerics.INumber`1<System.Double>
+interface System.Double System.Numerics.IPowerFunctions`1<System.Double>
+interface System.Double System.Numerics.IRootFunctions`1<System.Double>
+interface System.Double System.Numerics.ISignedNumber`1<System.Double>
+interface System.Double System.Numerics.ISubtractionOperators`3<System.Double,System.Double,System.Double>
+interface System.Double System.Numerics.ITrigonometricFunctions`1<System.Double>
+interface System.Double System.Numerics.IUnaryNegationOperators`2<System.Double,System.Double>
+interface System.Double System.Numerics.IUnaryPlusOperators`2<System.Double,System.Double>
+interface System.Enum System.IComparable
+interface System.Enum System.IConvertible
+interface System.Enum System.IFormattable
+interface System.Enum System.ISpanFormattable
+interface System.Guid System.IComparable
+interface System.Guid System.IComparable`1<System.Guid>
+interface System.Guid System.IEquatable`1<System.Guid>
+interface System.Guid System.IFormattable
+interface System.Guid System.IParsable`1<System.Guid>
+interface System.Guid System.ISpanFormattable
+interface System.Guid System.ISpanParsable`1<System.Guid>
+interface System.Guid System.IUtf8SpanFormattable
+interface System.Guid System.IUtf8SpanParsable`1<System.Guid>
+interface System.Half System.IComparable
+interface System.Half System.IComparable`1<System.Half>
+interface System.Half System.IEquatable`1<System.Half>
+interface System.Half System.IFormattable
+interface System.Half System.IParsable`1<System.Half>
+interface System.Half System.ISpanFormattable
+interface System.Half System.ISpanParsable`1<System.Half>
+interface System.Half System.IUtf8SpanFormattable
+interface System.Half System.IUtf8SpanParsable`1<System.Half>
+interface System.Half System.Numerics.IAdditionOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.IAdditiveIdentity`2<System.Half,System.Half>
+interface System.Half System.Numerics.IBinaryFloatingPointIeee754`1<System.Half>
+interface System.Half System.Numerics.IBinaryNumber`1<System.Half>
+interface System.Half System.Numerics.IBitwiseOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.IComparisonOperators`3<System.Half,System.Half,System.Boolean>
+interface System.Half System.Numerics.IDecrementOperators`1<System.Half>
+interface System.Half System.Numerics.IDivisionOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.IEqualityOperators`3<System.Half,System.Half,System.Boolean>
+interface System.Half System.Numerics.IExponentialFunctions`1<System.Half>
+interface System.Half System.Numerics.IFloatingPointConstants`1<System.Half>
+interface System.Half System.Numerics.IFloatingPointIeee754`1<System.Half>
+interface System.Half System.Numerics.IFloatingPoint`1<System.Half>
+interface System.Half System.Numerics.IHyperbolicFunctions`1<System.Half>
+interface System.Half System.Numerics.IIncrementOperators`1<System.Half>
+interface System.Half System.Numerics.ILogarithmicFunctions`1<System.Half>
+interface System.Half System.Numerics.IMinMaxValue`1<System.Half>
+interface System.Half System.Numerics.IModulusOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.IMultiplicativeIdentity`2<System.Half,System.Half>
+interface System.Half System.Numerics.IMultiplyOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.INumberBase`1<System.Half>
+interface System.Half System.Numerics.INumber`1<System.Half>
+interface System.Half System.Numerics.IPowerFunctions`1<System.Half>
+interface System.Half System.Numerics.IRootFunctions`1<System.Half>
+interface System.Half System.Numerics.ISignedNumber`1<System.Half>
+interface System.Half System.Numerics.ISubtractionOperators`3<System.Half,System.Half,System.Half>
+interface System.Half System.Numerics.ITrigonometricFunctions`1<System.Half>
+interface System.Half System.Numerics.IUnaryNegationOperators`2<System.Half,System.Half>
+interface System.Half System.Numerics.IUnaryPlusOperators`2<System.Half,System.Half>
+interface System.Int128 System.IComparable
+interface System.Int128 System.IComparable`1<System.Int128>
+interface System.Int128 System.IEquatable`1<System.Int128>
+interface System.Int128 System.IFormattable
+interface System.Int128 System.IParsable`1<System.Int128>
+interface System.Int128 System.ISpanFormattable
+interface System.Int128 System.ISpanParsable`1<System.Int128>
+interface System.Int128 System.IUtf8SpanFormattable
+interface System.Int128 System.IUtf8SpanParsable`1<System.Int128>
+interface System.Int128 System.Numerics.IAdditionOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IAdditiveIdentity`2<System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IBinaryInteger`1<System.Int128>
+interface System.Int128 System.Numerics.IBinaryNumber`1<System.Int128>
+interface System.Int128 System.Numerics.IBitwiseOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IComparisonOperators`3<System.Int128,System.Int128,System.Boolean>
+interface System.Int128 System.Numerics.IDecrementOperators`1<System.Int128>
+interface System.Int128 System.Numerics.IDivisionOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IEqualityOperators`3<System.Int128,System.Int128,System.Boolean>
+interface System.Int128 System.Numerics.IIncrementOperators`1<System.Int128>
+interface System.Int128 System.Numerics.IMinMaxValue`1<System.Int128>
+interface System.Int128 System.Numerics.IModulusOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IMultiplicativeIdentity`2<System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IMultiplyOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.INumberBase`1<System.Int128>
+interface System.Int128 System.Numerics.INumber`1<System.Int128>
+interface System.Int128 System.Numerics.IShiftOperators`3<System.Int128,System.Int32,System.Int128>
+interface System.Int128 System.Numerics.ISignedNumber`1<System.Int128>
+interface System.Int128 System.Numerics.ISubtractionOperators`3<System.Int128,System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IUnaryNegationOperators`2<System.Int128,System.Int128>
+interface System.Int128 System.Numerics.IUnaryPlusOperators`2<System.Int128,System.Int128>
+interface System.Int16 System.IComparable
+interface System.Int16 System.IComparable`1<System.Int16>
+interface System.Int16 System.IConvertible
+interface System.Int16 System.IEquatable`1<System.Int16>
+interface System.Int16 System.IFormattable
+interface System.Int16 System.IParsable`1<System.Int16>
+interface System.Int16 System.ISpanFormattable
+interface System.Int16 System.ISpanParsable`1<System.Int16>
+interface System.Int16 System.IUtf8SpanFormattable
+interface System.Int16 System.IUtf8SpanParsable`1<System.Int16>
+interface System.Int16 System.Numerics.IAdditionOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IAdditiveIdentity`2<System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IBinaryInteger`1<System.Int16>
+interface System.Int16 System.Numerics.IBinaryNumber`1<System.Int16>
+interface System.Int16 System.Numerics.IBitwiseOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IComparisonOperators`3<System.Int16,System.Int16,System.Boolean>
+interface System.Int16 System.Numerics.IDecrementOperators`1<System.Int16>
+interface System.Int16 System.Numerics.IDivisionOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IEqualityOperators`3<System.Int16,System.Int16,System.Boolean>
+interface System.Int16 System.Numerics.IIncrementOperators`1<System.Int16>
+interface System.Int16 System.Numerics.IMinMaxValue`1<System.Int16>
+interface System.Int16 System.Numerics.IModulusOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IMultiplicativeIdentity`2<System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IMultiplyOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.INumberBase`1<System.Int16>
+interface System.Int16 System.Numerics.INumber`1<System.Int16>
+interface System.Int16 System.Numerics.IShiftOperators`3<System.Int16,System.Int32,System.Int16>
+interface System.Int16 System.Numerics.ISignedNumber`1<System.Int16>
+interface System.Int16 System.Numerics.ISubtractionOperators`3<System.Int16,System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IUnaryNegationOperators`2<System.Int16,System.Int16>
+interface System.Int16 System.Numerics.IUnaryPlusOperators`2<System.Int16,System.Int16>
+interface System.Int32 System.IComparable
+interface System.Int32 System.IComparable`1<System.Int32>
+interface System.Int32 System.IConvertible
+interface System.Int32 System.IEquatable`1<System.Int32>
+interface System.Int32 System.IFormattable
+interface System.Int32 System.IParsable`1<System.Int32>
+interface System.Int32 System.ISpanFormattable
+interface System.Int32 System.ISpanParsable`1<System.Int32>
+interface System.Int32 System.IUtf8SpanFormattable
+interface System.Int32 System.IUtf8SpanParsable`1<System.Int32>
+interface System.Int32 System.Numerics.IAdditionOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IAdditiveIdentity`2<System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IBinaryInteger`1<System.Int32>
+interface System.Int32 System.Numerics.IBinaryNumber`1<System.Int32>
+interface System.Int32 System.Numerics.IBitwiseOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IComparisonOperators`3<System.Int32,System.Int32,System.Boolean>
+interface System.Int32 System.Numerics.IDecrementOperators`1<System.Int32>
+interface System.Int32 System.Numerics.IDivisionOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IEqualityOperators`3<System.Int32,System.Int32,System.Boolean>
+interface System.Int32 System.Numerics.IIncrementOperators`1<System.Int32>
+interface System.Int32 System.Numerics.IMinMaxValue`1<System.Int32>
+interface System.Int32 System.Numerics.IModulusOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IMultiplicativeIdentity`2<System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IMultiplyOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.INumberBase`1<System.Int32>
+interface System.Int32 System.Numerics.INumber`1<System.Int32>
+interface System.Int32 System.Numerics.IShiftOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.ISignedNumber`1<System.Int32>
+interface System.Int32 System.Numerics.ISubtractionOperators`3<System.Int32,System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IUnaryNegationOperators`2<System.Int32,System.Int32>
+interface System.Int32 System.Numerics.IUnaryPlusOperators`2<System.Int32,System.Int32>
+interface System.Int64 System.IComparable
+interface System.Int64 System.IComparable`1<System.Int64>
+interface System.Int64 System.IConvertible
+interface System.Int64 System.IEquatable`1<System.Int64>
+interface System.Int64 System.IFormattable
+interface System.Int64 System.IParsable`1<System.Int64>
+interface System.Int64 System.ISpanFormattable
+interface System.Int64 System.ISpanParsable`1<System.Int64>
+interface System.Int64 System.IUtf8SpanFormattable
+interface System.Int64 System.IUtf8SpanParsable`1<System.Int64>
+interface System.Int64 System.Numerics.IAdditionOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IAdditiveIdentity`2<System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IBinaryInteger`1<System.Int64>
+interface System.Int64 System.Numerics.IBinaryNumber`1<System.Int64>
+interface System.Int64 System.Numerics.IBitwiseOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IComparisonOperators`3<System.Int64,System.Int64,System.Boolean>
+interface System.Int64 System.Numerics.IDecrementOperators`1<System.Int64>
+interface System.Int64 System.Numerics.IDivisionOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IEqualityOperators`3<System.Int64,System.Int64,System.Boolean>
+interface System.Int64 System.Numerics.IIncrementOperators`1<System.Int64>
+interface System.Int64 System.Numerics.IMinMaxValue`1<System.Int64>
+interface System.Int64 System.Numerics.IModulusOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IMultiplicativeIdentity`2<System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IMultiplyOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.INumberBase`1<System.Int64>
+interface System.Int64 System.Numerics.INumber`1<System.Int64>
+interface System.Int64 System.Numerics.IShiftOperators`3<System.Int64,System.Int32,System.Int64>
+interface System.Int64 System.Numerics.ISignedNumber`1<System.Int64>
+interface System.Int64 System.Numerics.ISubtractionOperators`3<System.Int64,System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IUnaryNegationOperators`2<System.Int64,System.Int64>
+interface System.Int64 System.Numerics.IUnaryPlusOperators`2<System.Int64,System.Int64>
+interface System.IntPtr System.IComparable
+interface System.IntPtr System.IComparable`1<System.IntPtr>
+interface System.IntPtr System.IEquatable`1<System.IntPtr>
+interface System.IntPtr System.IFormattable
+interface System.IntPtr System.IParsable`1<System.IntPtr>
+interface System.IntPtr System.ISpanFormattable
+interface System.IntPtr System.ISpanParsable`1<System.IntPtr>
+interface System.IntPtr System.IUtf8SpanFormattable
+interface System.IntPtr System.IUtf8SpanParsable`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IAdditionOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IAdditiveIdentity`2<System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IBinaryInteger`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IBinaryNumber`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IBitwiseOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IComparisonOperators`3<System.IntPtr,System.IntPtr,System.Boolean>
+interface System.IntPtr System.Numerics.IDecrementOperators`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IDivisionOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IEqualityOperators`3<System.IntPtr,System.IntPtr,System.Boolean>
+interface System.IntPtr System.Numerics.IIncrementOperators`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IMinMaxValue`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IModulusOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IMultiplicativeIdentity`2<System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IMultiplyOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.INumberBase`1<System.IntPtr>
+interface System.IntPtr System.Numerics.INumber`1<System.IntPtr>
+interface System.IntPtr System.Numerics.IShiftOperators`3<System.IntPtr,System.Int32,System.IntPtr>
+interface System.IntPtr System.Numerics.ISignedNumber`1<System.IntPtr>
+interface System.IntPtr System.Numerics.ISubtractionOperators`3<System.IntPtr,System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IUnaryNegationOperators`2<System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Numerics.IUnaryPlusOperators`2<System.IntPtr,System.IntPtr>
+interface System.IntPtr System.Runtime.Serialization.ISerializable
+interface System.SByte System.IComparable
+interface System.SByte System.IComparable`1<System.SByte>
+interface System.SByte System.IConvertible
+interface System.SByte System.IEquatable`1<System.SByte>
+interface System.SByte System.IFormattable
+interface System.SByte System.IParsable`1<System.SByte>
+interface System.SByte System.ISpanFormattable
+interface System.SByte System.ISpanParsable`1<System.SByte>
+interface System.SByte System.IUtf8SpanFormattable
+interface System.SByte System.IUtf8SpanParsable`1<System.SByte>
+interface System.SByte System.Numerics.IAdditionOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.IAdditiveIdentity`2<System.SByte,System.SByte>
+interface System.SByte System.Numerics.IBinaryInteger`1<System.SByte>
+interface System.SByte System.Numerics.IBinaryNumber`1<System.SByte>
+interface System.SByte System.Numerics.IBitwiseOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.IComparisonOperators`3<System.SByte,System.SByte,System.Boolean>
+interface System.SByte System.Numerics.IDecrementOperators`1<System.SByte>
+interface System.SByte System.Numerics.IDivisionOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.IEqualityOperators`3<System.SByte,System.SByte,System.Boolean>
+interface System.SByte System.Numerics.IIncrementOperators`1<System.SByte>
+interface System.SByte System.Numerics.IMinMaxValue`1<System.SByte>
+interface System.SByte System.Numerics.IModulusOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.IMultiplicativeIdentity`2<System.SByte,System.SByte>
+interface System.SByte System.Numerics.IMultiplyOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.INumberBase`1<System.SByte>
+interface System.SByte System.Numerics.INumber`1<System.SByte>
+interface System.SByte System.Numerics.IShiftOperators`3<System.SByte,System.Int32,System.SByte>
+interface System.SByte System.Numerics.ISignedNumber`1<System.SByte>
+interface System.SByte System.Numerics.ISubtractionOperators`3<System.SByte,System.SByte,System.SByte>
+interface System.SByte System.Numerics.IUnaryNegationOperators`2<System.SByte,System.SByte>
+interface System.SByte System.Numerics.IUnaryPlusOperators`2<System.SByte,System.SByte>
+interface System.Single System.IComparable
+interface System.Single System.IComparable`1<System.Single>
+interface System.Single System.IConvertible
+interface System.Single System.IEquatable`1<System.Single>
+interface System.Single System.IFormattable
+interface System.Single System.IParsable`1<System.Single>
+interface System.Single System.ISpanFormattable
+interface System.Single System.ISpanParsable`1<System.Single>
+interface System.Single System.IUtf8SpanFormattable
+interface System.Single System.IUtf8SpanParsable`1<System.Single>
+interface System.Single System.Numerics.IAdditionOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.IAdditiveIdentity`2<System.Single,System.Single>
+interface System.Single System.Numerics.IBinaryFloatingPointIeee754`1<System.Single>
+interface System.Single System.Numerics.IBinaryNumber`1<System.Single>
+interface System.Single System.Numerics.IBitwiseOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.IComparisonOperators`3<System.Single,System.Single,System.Boolean>
+interface System.Single System.Numerics.IDecrementOperators`1<System.Single>
+interface System.Single System.Numerics.IDivisionOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.IEqualityOperators`3<System.Single,System.Single,System.Boolean>
+interface System.Single System.Numerics.IExponentialFunctions`1<System.Single>
+interface System.Single System.Numerics.IFloatingPointConstants`1<System.Single>
+interface System.Single System.Numerics.IFloatingPointIeee754`1<System.Single>
+interface System.Single System.Numerics.IFloatingPoint`1<System.Single>
+interface System.Single System.Numerics.IHyperbolicFunctions`1<System.Single>
+interface System.Single System.Numerics.IIncrementOperators`1<System.Single>
+interface System.Single System.Numerics.ILogarithmicFunctions`1<System.Single>
+interface System.Single System.Numerics.IMinMaxValue`1<System.Single>
+interface System.Single System.Numerics.IModulusOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.IMultiplicativeIdentity`2<System.Single,System.Single>
+interface System.Single System.Numerics.IMultiplyOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.INumberBase`1<System.Single>
+interface System.Single System.Numerics.INumber`1<System.Single>
+interface System.Single System.Numerics.IPowerFunctions`1<System.Single>
+interface System.Single System.Numerics.IRootFunctions`1<System.Single>
+interface System.Single System.Numerics.ISignedNumber`1<System.Single>
+interface System.Single System.Numerics.ISubtractionOperators`3<System.Single,System.Single,System.Single>
+interface System.Single System.Numerics.ITrigonometricFunctions`1<System.Single>
+interface System.Single System.Numerics.IUnaryNegationOperators`2<System.Single,System.Single>
+interface System.Single System.Numerics.IUnaryPlusOperators`2<System.Single,System.Single>
+interface System.String System.Collections.Generic.IEnumerable`1<System.Char>
+interface System.String System.Collections.IEnumerable
+interface System.String System.ICloneable
+interface System.String System.IComparable
+interface System.String System.IComparable`1<System.String>
+interface System.String System.IConvertible
+interface System.String System.IEquatable`1<System.String>
+interface System.String System.IParsable`1<System.String>
+interface System.String System.ISpanParsable`1<System.String>
+interface System.TimeSpan System.IComparable
+interface System.TimeSpan System.IComparable`1<System.TimeSpan>
+interface System.TimeSpan System.IEquatable`1<System.TimeSpan>
+interface System.TimeSpan System.IFormattable
+interface System.TimeSpan System.IParsable`1<System.TimeSpan>
+interface System.TimeSpan System.ISpanFormattable
+interface System.TimeSpan System.ISpanParsable`1<System.TimeSpan>
+interface System.TimeSpan System.IUtf8SpanFormattable
+interface System.UInt128 System.IComparable
+interface System.UInt128 System.IComparable`1<System.UInt128>
+interface System.UInt128 System.IEquatable`1<System.UInt128>
+interface System.UInt128 System.IFormattable
+interface System.UInt128 System.IParsable`1<System.UInt128>
+interface System.UInt128 System.ISpanFormattable
+interface System.UInt128 System.ISpanParsable`1<System.UInt128>
+interface System.UInt128 System.IUtf8SpanFormattable
+interface System.UInt128 System.IUtf8SpanParsable`1<System.UInt128>
+interface System.UInt128 System.Numerics.IAdditionOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IAdditiveIdentity`2<System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IBinaryInteger`1<System.UInt128>
+interface System.UInt128 System.Numerics.IBinaryNumber`1<System.UInt128>
+interface System.UInt128 System.Numerics.IBitwiseOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IComparisonOperators`3<System.UInt128,System.UInt128,System.Boolean>
+interface System.UInt128 System.Numerics.IDecrementOperators`1<System.UInt128>
+interface System.UInt128 System.Numerics.IDivisionOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IEqualityOperators`3<System.UInt128,System.UInt128,System.Boolean>
+interface System.UInt128 System.Numerics.IIncrementOperators`1<System.UInt128>
+interface System.UInt128 System.Numerics.IMinMaxValue`1<System.UInt128>
+interface System.UInt128 System.Numerics.IModulusOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IMultiplicativeIdentity`2<System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IMultiplyOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.INumberBase`1<System.UInt128>
+interface System.UInt128 System.Numerics.INumber`1<System.UInt128>
+interface System.UInt128 System.Numerics.IShiftOperators`3<System.UInt128,System.Int32,System.UInt128>
+interface System.UInt128 System.Numerics.ISubtractionOperators`3<System.UInt128,System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IUnaryNegationOperators`2<System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IUnaryPlusOperators`2<System.UInt128,System.UInt128>
+interface System.UInt128 System.Numerics.IUnsignedNumber`1<System.UInt128>
+interface System.UInt16 System.IComparable
+interface System.UInt16 System.IComparable`1<System.UInt16>
+interface System.UInt16 System.IConvertible
+interface System.UInt16 System.IEquatable`1<System.UInt16>
+interface System.UInt16 System.IFormattable
+interface System.UInt16 System.IParsable`1<System.UInt16>
+interface System.UInt16 System.ISpanFormattable
+interface System.UInt16 System.ISpanParsable`1<System.UInt16>
+interface System.UInt16 System.IUtf8SpanFormattable
+interface System.UInt16 System.IUtf8SpanParsable`1<System.UInt16>
+interface System.UInt16 System.Numerics.IAdditionOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IAdditiveIdentity`2<System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IBinaryInteger`1<System.UInt16>
+interface System.UInt16 System.Numerics.IBinaryNumber`1<System.UInt16>
+interface System.UInt16 System.Numerics.IBitwiseOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IComparisonOperators`3<System.UInt16,System.UInt16,System.Boolean>
+interface System.UInt16 System.Numerics.IDecrementOperators`1<System.UInt16>
+interface System.UInt16 System.Numerics.IDivisionOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IEqualityOperators`3<System.UInt16,System.UInt16,System.Boolean>
+interface System.UInt16 System.Numerics.IIncrementOperators`1<System.UInt16>
+interface System.UInt16 System.Numerics.IMinMaxValue`1<System.UInt16>
+interface System.UInt16 System.Numerics.IModulusOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IMultiplicativeIdentity`2<System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IMultiplyOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.INumberBase`1<System.UInt16>
+interface System.UInt16 System.Numerics.INumber`1<System.UInt16>
+interface System.UInt16 System.Numerics.IShiftOperators`3<System.UInt16,System.Int32,System.UInt16>
+interface System.UInt16 System.Numerics.ISubtractionOperators`3<System.UInt16,System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IUnaryNegationOperators`2<System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IUnaryPlusOperators`2<System.UInt16,System.UInt16>
+interface System.UInt16 System.Numerics.IUnsignedNumber`1<System.UInt16>
+interface System.UInt32 System.IComparable
+interface System.UInt32 System.IComparable`1<System.UInt32>
+interface System.UInt32 System.IConvertible
+interface System.UInt32 System.IEquatable`1<System.UInt32>
+interface System.UInt32 System.IFormattable
+interface System.UInt32 System.IParsable`1<System.UInt32>
+interface System.UInt32 System.ISpanFormattable
+interface System.UInt32 System.ISpanParsable`1<System.UInt32>
+interface System.UInt32 System.IUtf8SpanFormattable
+interface System.UInt32 System.IUtf8SpanParsable`1<System.UInt32>
+interface System.UInt32 System.Numerics.IAdditionOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IAdditiveIdentity`2<System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IBinaryInteger`1<System.UInt32>
+interface System.UInt32 System.Numerics.IBinaryNumber`1<System.UInt32>
+interface System.UInt32 System.Numerics.IBitwiseOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IComparisonOperators`3<System.UInt32,System.UInt32,System.Boolean>
+interface System.UInt32 System.Numerics.IDecrementOperators`1<System.UInt32>
+interface System.UInt32 System.Numerics.IDivisionOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IEqualityOperators`3<System.UInt32,System.UInt32,System.Boolean>
+interface System.UInt32 System.Numerics.IIncrementOperators`1<System.UInt32>
+interface System.UInt32 System.Numerics.IMinMaxValue`1<System.UInt32>
+interface System.UInt32 System.Numerics.IModulusOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IMultiplicativeIdentity`2<System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IMultiplyOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.INumberBase`1<System.UInt32>
+interface System.UInt32 System.Numerics.INumber`1<System.UInt32>
+interface System.UInt32 System.Numerics.IShiftOperators`3<System.UInt32,System.Int32,System.UInt32>
+interface System.UInt32 System.Numerics.ISubtractionOperators`3<System.UInt32,System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IUnaryNegationOperators`2<System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IUnaryPlusOperators`2<System.UInt32,System.UInt32>
+interface System.UInt32 System.Numerics.IUnsignedNumber`1<System.UInt32>
+interface System.UInt64 System.IComparable
+interface System.UInt64 System.IComparable`1<System.UInt64>
+interface System.UInt64 System.IConvertible
+interface System.UInt64 System.IEquatable`1<System.UInt64>
+interface System.UInt64 System.IFormattable
+interface System.UInt64 System.IParsable`1<System.UInt64>
+interface System.UInt64 System.ISpanFormattable
+interface System.UInt64 System.ISpanParsable`1<System.UInt64>
+interface System.UInt64 System.IUtf8SpanFormattable
+interface System.UInt64 System.IUtf8SpanParsable`1<System.UInt64>
+interface System.UInt64 System.Numerics.IAdditionOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IAdditiveIdentity`2<System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IBinaryInteger`1<System.UInt64>
+interface System.UInt64 System.Numerics.IBinaryNumber`1<System.UInt64>
+interface System.UInt64 System.Numerics.IBitwiseOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IComparisonOperators`3<System.UInt64,System.UInt64,System.Boolean>
+interface System.UInt64 System.Numerics.IDecrementOperators`1<System.UInt64>
+interface System.UInt64 System.Numerics.IDivisionOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IEqualityOperators`3<System.UInt64,System.UInt64,System.Boolean>
+interface System.UInt64 System.Numerics.IIncrementOperators`1<System.UInt64>
+interface System.UInt64 System.Numerics.IMinMaxValue`1<System.UInt64>
+interface System.UInt64 System.Numerics.IModulusOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IMultiplicativeIdentity`2<System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IMultiplyOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.INumberBase`1<System.UInt64>
+interface System.UInt64 System.Numerics.INumber`1<System.UInt64>
+interface System.UInt64 System.Numerics.IShiftOperators`3<System.UInt64,System.Int32,System.UInt64>
+interface System.UInt64 System.Numerics.ISubtractionOperators`3<System.UInt64,System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IUnaryNegationOperators`2<System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IUnaryPlusOperators`2<System.UInt64,System.UInt64>
+interface System.UInt64 System.Numerics.IUnsignedNumber`1<System.UInt64>
+interface System.UIntPtr System.IComparable
+interface System.UIntPtr System.IComparable`1<System.UIntPtr>
+interface System.UIntPtr System.IEquatable`1<System.UIntPtr>
+interface System.UIntPtr System.IFormattable
+interface System.UIntPtr System.IParsable`1<System.UIntPtr>
+interface System.UIntPtr System.ISpanFormattable
+interface System.UIntPtr System.ISpanParsable`1<System.UIntPtr>
+interface System.UIntPtr System.IUtf8SpanFormattable
+interface System.UIntPtr System.IUtf8SpanParsable`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IAdditionOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IAdditiveIdentity`2<System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IBinaryInteger`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IBinaryNumber`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IBitwiseOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IComparisonOperators`3<System.UIntPtr,System.UIntPtr,System.Boolean>
+interface System.UIntPtr System.Numerics.IDecrementOperators`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IDivisionOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IEqualityOperators`3<System.UIntPtr,System.UIntPtr,System.Boolean>
+interface System.UIntPtr System.Numerics.IIncrementOperators`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IMinMaxValue`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IModulusOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IMultiplicativeIdentity`2<System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IMultiplyOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.INumberBase`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.INumber`1<System.UIntPtr>
+interface System.UIntPtr System.Numerics.IShiftOperators`3<System.UIntPtr,System.Int32,System.UIntPtr>
+interface System.UIntPtr System.Numerics.ISubtractionOperators`3<System.UIntPtr,System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IUnaryNegationOperators`2<System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IUnaryPlusOperators`2<System.UIntPtr,System.UIntPtr>
+interface System.UIntPtr System.Numerics.IUnsignedNumber`1<System.UIntPtr>
+interface System.UIntPtr System.Runtime.Serialization.ISerializable
+known System.Collections.Generic.ICollection`1
+known System.Collections.Generic.IComparer`1
+known System.Collections.Generic.IDictionary`2
+known System.Collections.Generic.IEnumerable`1
+known System.Collections.Generic.IEnumerator`1
+known System.Collections.Generic.IEqualityComparer`1
+known System.Collections.Generic.IList`1
+known System.Collections.Generic.IReadOnlyCollection`1
+known System.Collections.Generic.IReadOnlyDictionary`2
+known System.Collections.Generic.IReadOnlyList`1
+known System.Collections.Generic.IReadOnlySet`1
+known System.Collections.Generic.ISet`1
+known System.Collections.ICollection
+known System.Collections.IComparer
+known System.Collections.IDictionary
+known System.Collections.IEnumerable
+known System.Collections.IEnumerator
+known System.Collections.IEqualityComparer
+known System.Collections.IList
+known System.Collections.IStructuralComparable
+known System.Collections.IStructuralEquatable
+known System.ICloneable
+known System.IComparable
+known System.IComparable`1
+known System.IConvertible
+known System.IDisposable
+known System.IEquatable`1
+known System.IFormattable
+known System.IParsable`1
+known System.ISpanFormattable
+known System.ISpanParsable`1
+known System.IUtf8SpanFormattable
+known System.IUtf8SpanParsable`1
+known System.Numerics.IAdditionOperators`3
+known System.Numerics.IAdditiveIdentity`2
+known System.Numerics.IBinaryFloatingPointIeee754`1
+known System.Numerics.IBinaryInteger`1
+known System.Numerics.IBinaryNumber`1
+known System.Numerics.IBitwiseOperators`3
+known System.Numerics.IComparisonOperators`3
+known System.Numerics.IDecrementOperators`1
+known System.Numerics.IDivisionOperators`3
+known System.Numerics.IEqualityOperators`3
+known System.Numerics.IExponentialFunctions`1
+known System.Numerics.IFloatingPointConstants`1
+known System.Numerics.IFloatingPointIeee754`1
+known System.Numerics.IFloatingPoint`1
+known System.Numerics.IHyperbolicFunctions`1
+known System.Numerics.IIncrementOperators`1
+known System.Numerics.ILogarithmicFunctions`1
+known System.Numerics.IMinMaxValue`1
+known System.Numerics.IModulusOperators`3
+known System.Numerics.IMultiplicativeIdentity`2
+known System.Numerics.IMultiplyOperators`3
+known System.Numerics.INumberBase`1
+known System.Numerics.INumber`1
+known System.Numerics.IPowerFunctions`1
+known System.Numerics.IRootFunctions`1
+known System.Numerics.IShiftOperators`3
+known System.Numerics.ISignedNumber`1
+known System.Numerics.ISubtractionOperators`3
+known System.Numerics.ITrigonometricFunctions`1
+known System.Numerics.IUnaryNegationOperators`2
+known System.Numerics.IUnaryPlusOperators`2
+known System.Numerics.IUnsignedNumber`1
+known System.Runtime.Serialization.IDeserializationCallback
+known System.Runtime.Serialization.ISerializable
+shape System.Array
+shape System.Boolean
+shape System.Byte
+shape System.Char
+shape System.DateTime
+shape System.DateTimeOffset
+shape System.Decimal
+shape System.Double
+shape System.Enum
+shape System.Guid
+shape System.Half
+shape System.Int128
+shape System.Int16
+shape System.Int32
+shape System.Int64
+shape System.IntPtr
+shape System.Object
+shape System.SByte
+shape System.Single
+shape System.String
+shape System.TimeSpan
+shape System.UInt128
+shape System.UInt16
+shape System.UInt32
+shape System.UInt64
+shape System.UIntPtr
+shape System.ValueType
+shape System.Void

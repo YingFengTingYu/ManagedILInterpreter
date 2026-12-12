@@ -63,9 +63,9 @@ namespace ManagedILInterpreter
                 var values = (Array)input;
                 int startIndex = range ? (int)args[2]! : 0;
                 int count = range ? (int)args[3]! : values.Length;
-                ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
-                ArgumentOutOfRangeException.ThrowIfNegative(count);
-                ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, values.Length - count);
+                PortableHostGuards.ThrowIfNegative(startIndex);
+                PortableHostGuards.ThrowIfNegative(count);
+                PortableHostGuards.ThrowIfGreaterThan(startIndex, values.Length - count);
                 result = JoinValues(vm, separator, array.ElementType, ArrayItems());
                 return true;
 

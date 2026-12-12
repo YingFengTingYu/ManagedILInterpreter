@@ -45,8 +45,34 @@ The staging script runs `dotnet build <guest-project> -c Release` and copies the
 | [CSharp](CSharp/Rules.cs) · [project](CSharp/CSharpShop.csproj) | `CSharpShop.dll` | The DTOs call `JsonSerializer.Deserialize<T>` inside the guest. |
 | [FSharp](FSharp/Rules.fs) · [project](FSharp/FSharpShop.fsproj) | `FSharpShop.dll` | Ship the compiler-selected `FSharp.Core.dll`. A discriminated union distinguishes a sale, refund and decline. |
 | [VisualBasic](VisualBasic/Rules.vb) · [project](VisualBasic/VisualBasicShop.vbproj) | `VisualBasicShop.dll` | The strict VB module uses a typed `Select Case`. The project explicitly sets the root namespace so the entry type is `Shop.Rules`. |
-| [GSharp](GSharp/Rules.gs) · [project](GSharp/GSharpShop.gsproj) | `GSharpShop.dll` | Build the `.gsproj` with Gsharp.NET.Sdk 0.6.46 on Windows x64. The price-tier slice introduces a dependency on `Gsharp.Runtime.Values.dll`. |
+| [GSharp](GSharp/Rules.gs) · [project](GSharp/GSharpShop.gsproj) | `GSharpShop.dll` | Build the `.gsproj` with Gsharp.NET.Sdk 0.6.46. The price-tier slice introduces a dependency on `Gsharp.Runtime.Values.dll`. |
 | [IronPython](IronPython/Rules.cs) · [project](IronPython/PythonShop.csproj) | `PythonShop.dll` | Keep the package tree below intact. The entry DLL creates one engine per guest session and executes the Python source there. |
+
+## Run the .NET Framework host on Mono
+
+The same host entry point can target .NET Framework 4.8 while loading the
+package's `netstandard2.0` asset. On Linux install Mono with its .NET Standard
+facades (for Debian, `mono-devel`), the .NET 11 SDK, and PowerShell 7.4 for
+the guest staging script. Use the same guest project targets and catalog:
+
+```sh
+version=0.1.0-netstandard2.preview2
+feed="$PWD/artifacts/mono-feed"
+dotnet pack src/ManagedILInterpreter -c Release -p:PortablePackage=true \
+  -p:PackageVersion="$version" -o "$feed"
+dotnet build examples/Shop/Host -c Release -p:ShopHostMono=true \
+  -p:CorePackageVersion="$version" -p:RestoreAdditionalProjectSources="$feed"
+pwsh -File examples/Shop/build-guests.ps1
+mono examples/Shop/Host/bin/Release/net48/ShopHost.exe \
+  artifacts/shop/packages/CSharp CSharpShop.dll run examples/Shop/catalog.json '34/1/1|42/0/2'
+```
+
+Set `SHOP_EXPECT_PORTABLE_ASSET` to the unpacked package's
+`lib/netstandard2.0/ManagedILInterpreter.dll` to check the loaded binary's TFM
+and SHA-256. The Mono host stages the actual Visual Basic runtime asset
+because some distributions omit it from the GAC. On Unix the pinned
+IronPython terminal probe checks redirected guest I/O without authorizing
+any native file-descriptor access.
 
 ## Call the public API
 

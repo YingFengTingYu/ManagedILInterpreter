@@ -118,7 +118,7 @@ namespace ManagedILInterpreter
 
             internal (string Path, ReadOnlyMemory<byte> Image) ReadAssemblyFile(string? path)
             {
-                ArgumentException.ThrowIfNullOrEmpty(path);
+                PortableHostGuards.ThrowIfNullOrEmpty(path);
                 if (!path.StartsWith('/')) throw new ArgumentException("A virtual assembly path must be absolute.", nameof(path));
                 string file = FullPath(path, current);
                 if (!path.EndsWith('/') && resources.TryGetValue(file, out var bytes)) return (file, bytes);
@@ -136,7 +136,7 @@ namespace ManagedILInterpreter
                     var share = (FileShare)(int)args[3]!;
                     if ((share & ~(FileShare.ReadWrite | FileShare.Delete | FileShare.Inheritable)) != 0)
                         throw new ArgumentOutOfRangeException("share");
-                    ArgumentOutOfRangeException.ThrowIfNegative((int)args[4]!, "bufferSize");
+                    PortableHostGuards.ThrowIfNegative((int)args[4]!, "bufferSize");
                 }
                 else if (method.HasThis)
                 {
@@ -185,7 +185,7 @@ namespace ManagedILInterpreter
                         string combined = "";
                         foreach (string? part in args)
                         {
-                            ArgumentNullException.ThrowIfNull(part);
+                            PortableHostGuards.ThrowIfNull(part);
                             if (part.Length != 0)
                             {
                                 combined = part.StartsWith('/') || combined.Length == 0 ? part : combined.TrimEnd('/') + "/" + part;
@@ -201,7 +201,7 @@ namespace ManagedILInterpreter
                         }
 
                         string? basis = (string?)args[1];
-                        ArgumentNullException.ThrowIfNull(basis);
+                        PortableHostGuards.ThrowIfNull(basis);
                         if (!basis.StartsWith('/'))
                         {
                             throw new ArgumentException("A virtual base path must be absolute.");
@@ -278,7 +278,7 @@ namespace ManagedILInterpreter
                 var input = method.Name == "WriteAllBytes" ? (byte[]?)args[1] ?? throw new ArgumentNullException("bytes") : null;
                 string text = input == null ? (string?)args[1] ?? "" : "";
                 var codec = args.Length == 3 ? (Encoding?)args[2] ?? throw new ArgumentNullException("encoding") : Utf8;
-                int length = input?.Length ?? checked(codec.Preamble.Length + codec.GetByteCount(text));
+                int length = input?.Length ?? checked(PortableHostTextIO.Preamble(codec).Length + codec.GetByteCount(text));
                 CheckLength(length);
                 int size = temporaryBytes - (previous?.Length ?? 0) + length;
                 if (size > TempQuota || previous == null && temporary.Count >= 1024)
@@ -294,8 +294,8 @@ namespace ManagedILInterpreter
                 }
                 else
                 {
-                    codec.Preamble.CopyTo(contents);
-                    codec.GetBytes(text, contents.AsSpan(codec.Preamble.Length));
+                    PortableHostTextIO.Preamble(codec).CopyTo(contents);
+                    codec.GetBytes(text, contents.AsSpan(PortableHostTextIO.Preamble(codec).Length));
                 }
                 temporary[file] = contents;
                 temporaryBytes = size;
@@ -304,8 +304,8 @@ namespace ManagedILInterpreter
 
             private string[] ListEntries(ManagedVm vm, string? path, string? pattern, string operation)
             {
-                ArgumentNullException.ThrowIfNull(path);
-                ArgumentNullException.ThrowIfNull(pattern, "searchPattern");
+                PortableHostGuards.ThrowIfNull(path);
+                PortableHostGuards.ThrowIfNull(pattern, "searchPattern");
                 CheckPathLength(pattern);
                 int separator = pattern.LastIndexOf('/');
                 if (separator >= 0)
@@ -337,8 +337,12 @@ namespace ManagedILInterpreter
                         vm.Tick();
                         if (!candidate.StartsWith(prefix, StringComparison.Ordinal)) continue;
                         var name = candidate.AsSpan(prefix.Length);
-                        if (name.Length != 0 && !name.Contains('/') &&
+                        if (name.Length != 0 && name.IndexOf('/') < 0 &&
+#if NETSTANDARD2_0
+                            PortableFilePattern.MatchesSimpleExpression(pattern, name, ignoreCase: false, vm.Tick))
+#else
                             System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: false))
+#endif
                         {
                             CheckLength(entries.Count + 1);
                             entries.Add(path.TrimEnd('/') + "/" + name.ToString());
@@ -398,7 +402,7 @@ namespace ManagedILInterpreter
 
             private static string FullPath(string? path, string basis)
             {
-                ArgumentException.ThrowIfNullOrEmpty(path);
+                PortableHostGuards.ThrowIfNullOrEmpty(path);
                 CheckPathLength(path);
                 if (path.Contains(':') || path.Contains('\\') || path.Any(char.IsControl) || path.StartsWith("//", StringComparison.Ordinal))
                 {
@@ -437,7 +441,7 @@ namespace ManagedILInterpreter
                     throw new UnauthorizedAccessException("Unknown virtual mount.");
                 }
 
-                string result = "/" + string.Join('/', segments);
+                string result = "/" + string.Join("/", segments);
                 CheckPathLength(result);
                 return result;
             }

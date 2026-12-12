@@ -94,19 +94,27 @@ namespace ManagedILInterpreter
 
         internal bool RunPendingWork(int maxCallbacks)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCallbacks);
+            PortableHostGuards.ThrowIfNegativeOrZero(maxCallbacks);
             if (depth != 0) throw new InvalidOperationException("Cannot pump a running guest call.");
             BeginTurn();
             depth++;
             dispatchingWork = true;
             try
             {
-                for (int i = 0; i < maxCallbacks; i++)
+#if MANAGEDIL_FRAME_TIMER_PROBE
+                int firstCallback = frameTimers.Pump(maxCallbacks);
+#else
+                const int firstCallback = 0;
+#endif
+                for (int i = firstCallback; i < maxCallbacks; i++)
                 {
                     if (SettleHostTask()) continue;
                     if (continuations.First is not { } next) break;
                     ExecuteWork(next);
                 }
+#if MANAGEDIL_FRAME_TIMER_PROBE
+                if (frameTimers.HasPending) return true;
+#endif
                 return continuations.Count != 0 || hostTasks.Count != 0;
             }
             catch (Exception error)
@@ -412,7 +420,7 @@ namespace ManagedILInterpreter
                 MetadataType.UInt64 => result is 0UL,
                 MetadataType.IntPtr => result is (nint)0,
                 MetadataType.UIntPtr => result is (nuint)0,
-                MetadataType.Single => result is float single && BitConverter.SingleToInt32Bits(single) == 0,
+                MetadataType.Single => result is float single && PortableBitConverter.SingleToInt32Bits(single) == 0,
                 MetadataType.Double => result is double dbl && BitConverter.DoubleToInt64Bits(dbl) == 0,
                 _ => false
             };
@@ -537,7 +545,7 @@ namespace ManagedILInterpreter
                         _ = builder.Task; // The first suspended copy must share the caller's completion state.
                         MoveNext(vm, CompilerContract(method.Module, "IAsyncStateMachine"), (VmReference)args[0]!); return true;
                     case "SetStateMachine":
-                        ArgumentNullException.ThrowIfNull(args[0]); return true;
+                        PortableHostGuards.ThrowIfNull(args[0]); return true;
                     case "AwaitOnCompleted":
                     case "AwaitUnsafeOnCompleted":
                         builder.Task.Await(vm, (GenericInstanceMethod)method, (VmReference)args[0]!, (VmReference)args[1]!);
@@ -619,7 +627,7 @@ namespace ManagedILInterpreter
                     case "get_Result": result = task.Read(vm, true); return true;
                     case "Wait":
                         int timeout = args.Length == 0 ? Timeout.Infinite : (int)args[0]!;
-                        ArgumentOutOfRangeException.ThrowIfLessThan(timeout, Timeout.Infinite, "millisecondsTimeout");
+                        PortableHostGuards.ThrowIfLessThan(timeout, Timeout.Infinite, "millisecondsTimeout");
                         if (timeout != Timeout.Infinite && !task.Completed)
                         {
                             vm.WaitForGuestTimeout(timeout);

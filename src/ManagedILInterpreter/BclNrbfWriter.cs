@@ -19,7 +19,7 @@ namespace ManagedILInterpreter
         private sealed class NrbfWriter(ManagedVm vm, MemoryStream stream)
         {
             private readonly BinaryWriter writer = new(stream, Encoding.UTF8, leaveOpen: true);
-            private readonly Dictionary<object, int> ids = new(ReferenceEqualityComparer.Instance);
+            private readonly Dictionary<object, int> ids = new(PortableIdentityComparer.Instance);
             private readonly Dictionary<string, int> libraries = new(StringComparer.Ordinal);
             private readonly Dictionary<(string Name, int Library, int Members), int> metadata = [];
             private readonly Dictionary<TypeDefinition, FieldDefinition[]> fields = [];

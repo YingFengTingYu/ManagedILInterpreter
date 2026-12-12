@@ -26,12 +26,18 @@ namespace ManagedILInterpreter
 
     internal partial class ManagedVm
     {
-        private readonly ConditionalWeakTable<object, GuestStackTrace> exceptionTraces = new();
+        private readonly PortableResettableWeakTable<object, GuestStackTrace> exceptionTraces = new();
 
         internal GuestStackTrace? ExceptionTrace(object error) => exceptionTraces.TryGetValue(error, out var trace) ? trace : null;
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+        private static readonly Lazy<System.Reflection.FieldInfo> ExceptionSourceField =
+            new(() => PortableHostReflection.Field(typeof(Exception), "_source"));
+        private static string? StoredSource(Exception error) => (string?)ExceptionSourceField.Value.GetValue(error);
+#else
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_source")]
         private static extern ref string? StoredSource(Exception error);
+#endif
 
         internal string? ExceptionSource(Exception error)
         {
@@ -104,14 +110,14 @@ namespace ManagedILInterpreter
 
     public sealed partial class IlSession
     {
-        private static readonly ConditionalWeakTable<Exception, string> guestTraces = new();
+        private static readonly PortableResettableWeakTable<Exception, string> guestTraces = new();
 
         internal static void RecordGuestStackTrace(Exception error, string trace) => guestTraces.AddOrUpdate(error, trace);
 
         /// <summary>Returns the guest stack trace for an exception, including source locations when a matching portable PDB was provided.</summary>
         public static string? GetGuestStackTrace(Exception error)
         {
-            ArgumentNullException.ThrowIfNull(error);
+            PortableHostGuards.ThrowIfNull(error);
             for (Exception? cause = error; cause != null; cause = cause.InnerException)
             {
                 if (guestTraces.TryGetValue(cause, out var trace))
@@ -214,7 +220,7 @@ namespace ManagedILInterpreter
                         case "System.Boolean": needFiles = (bool)args[i]!; break;
                         case "System.Int32": skip = (int)args[i]!; break;
                         case "System.Exception":
-                            ArgumentNullException.ThrowIfNull(args[i]);
+                            PortableHostGuards.ThrowIfNull(args[i]);
                             captured = vm.ExceptionTrace(args[i]!)?.Frames ?? [];
                             break;
                         default: return false;

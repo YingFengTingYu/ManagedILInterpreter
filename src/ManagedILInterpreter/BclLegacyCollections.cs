@@ -292,7 +292,7 @@ namespace ManagedILInterpreter
                 {
                     case "System.Text.StringBuilder System.Text.StringBuilder::Append(System.Char*,System.Int32)":
                         int valueCount = (int)args[1]!;
-                        ArgumentOutOfRangeException.ThrowIfNegative(valueCount);
+                        PortableHostGuards.ThrowIfNegative(valueCount);
                         if (valueCount != 0)
                         {
                             CheckLength(checked(buffer.Text.Length + valueCount));

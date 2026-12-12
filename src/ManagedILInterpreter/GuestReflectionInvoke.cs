@@ -260,7 +260,7 @@ namespace ManagedILInterpreter
     {
         internal static object? InvokeReflected(Func<object?> invoke, BindingFlags flags = BindingFlags.Default)
         {
-            if ((flags & BindingFlags.DoNotWrapExceptions) != 0)
+            if ((flags & (BindingFlags)0x02000000 /* DoNotWrapExceptions */) != 0)
             {
                 return invoke();
             }

@@ -350,7 +350,7 @@ namespace ManagedILInterpreter
                         return true;
                     case ("GetModule", [var requested]):
                         var moduleName = (string?)requested;
-                        ArgumentException.ThrowIfNullOrEmpty(moduleName);
+                        PortableHostGuards.ThrowIfNullOrEmpty(moduleName);
                         foreach (var module in definition.Modules)
                         {
                             vm.Tick();
@@ -502,7 +502,7 @@ namespace ManagedILInterpreter
             }
             if (IsAssemblyTypeLookup(method))
             {
-                ArgumentException.ThrowIfNullOrEmpty((string?)args[0], "className");
+                PortableHostGuards.ThrowIfNullOrEmpty((string?)args[0], "className");
                 return true;
             }
             if (IsTypeEnumeration(method) || IsModuleGlobalsApi(method))
@@ -510,7 +510,7 @@ namespace ManagedILInterpreter
                 if (method.ReturnType is ArrayType array)
                     result = vm.NewArray(array.ElementType, GenericContext.Empty, 0);
                 else
-                    ArgumentNullException.ThrowIfNull(args[0], "name");
+                    PortableHostGuards.ThrowIfNull(args[0], "name");
                 return true;
             }
             return false;

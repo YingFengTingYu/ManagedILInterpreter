@@ -1,4 +1,3 @@
-using System.Numerics;
 using Mono.Cecil.Cil;
 
 namespace ManagedILInterpreter
@@ -188,7 +187,7 @@ namespace ManagedILInterpreter
                             }
                             else if (left is long)
                             {
-                                stack.Push(Binary<long, ulong>(code, Bits(left), Bits(right)));
+                                stack.Push(Binary(code, Bits(left), Bits(right)));
                             }
                             else if (left is nint || right is nint && code is not (Code.Shl or Code.Shr or Code.Shr_Un))
                             {
@@ -197,11 +196,11 @@ namespace ManagedILInterpreter
                                 bool zeroExtend = !Vm.Profile.MonoCompatibility &&
                                     code is (Code.Add_Ovf_Un or Code.Sub_Ovf_Un or Code.Mul_Ovf_Un);
                                 nint Promote(object? value) => zeroExtend ? unchecked((nint)Unsigned(value)) : (nint)Bits(value);
-                                stack.Push(Binary<nint, nuint>(code, Promote(left), Promote(right)));
+                                stack.Push(Binary(code, Promote(left), Promote(right)));
                             }
                             else
                             {
-                                stack.Push(Binary<int, uint>(code, (int)Bits(left), (int)Bits(right)));
+                                stack.Push(Binary(code, (int)Bits(left), (int)Bits(right)));
                             }
 
                             return;
@@ -224,7 +223,8 @@ namespace ManagedILInterpreter
                     case Code.Ckfinite:
                         {
                             var value = Pop();
-                            if (!double.IsFinite(Float(value)))
+                            double number = Float(value);
+                            if (double.IsNaN(number) || double.IsInfinity(number))
                             {
                                 throw new ArithmeticException("Non-finite floating point value.");
                             }
@@ -259,49 +259,86 @@ namespace ManagedILInterpreter
                             }
                             return;
                         }
-                    case Code.Conv_I1: case Code.Conv_Ovf_I1: case Code.Conv_Ovf_I1_Un: ConvertInteger<sbyte>(code); return;
-                    case Code.Conv_U1: case Code.Conv_Ovf_U1: case Code.Conv_Ovf_U1_Un: ConvertInteger<byte>(code); return;
-                    case Code.Conv_I2: case Code.Conv_Ovf_I2: case Code.Conv_Ovf_I2_Un: ConvertInteger<short>(code); return;
-                    case Code.Conv_U2: case Code.Conv_Ovf_U2: case Code.Conv_Ovf_U2_Un: ConvertInteger<ushort>(code); return;
-                    case Code.Conv_I4: case Code.Conv_Ovf_I4: case Code.Conv_Ovf_I4_Un: ConvertInteger<int>(code); return;
-                    case Code.Conv_U4: case Code.Conv_Ovf_U4: case Code.Conv_Ovf_U4_Un: ConvertInteger<uint>(code); return;
-                    case Code.Conv_I8: case Code.Conv_Ovf_I8: case Code.Conv_Ovf_I8_Un: ConvertInteger<long>(code); return;
-                    case Code.Conv_U8: case Code.Conv_Ovf_U8: case Code.Conv_Ovf_U8_Un: ConvertInteger<ulong>(code); return;
-                    case Code.Conv_I: case Code.Conv_Ovf_I: case Code.Conv_Ovf_I_Un: ConvertInteger<nint>(code); return;
-                    case Code.Conv_U: case Code.Conv_Ovf_U: case Code.Conv_Ovf_U_Un: ConvertInteger<nuint>(code); return;
+                    case Code.Conv_I1: case Code.Conv_Ovf_I1: case Code.Conv_Ovf_I1_Un: ConvertInteger(code, 8, false); return;
+                    case Code.Conv_U1: case Code.Conv_Ovf_U1: case Code.Conv_Ovf_U1_Un: ConvertInteger(code, 8, true); return;
+                    case Code.Conv_I2: case Code.Conv_Ovf_I2: case Code.Conv_Ovf_I2_Un: ConvertInteger(code, 16, false); return;
+                    case Code.Conv_U2: case Code.Conv_Ovf_U2: case Code.Conv_Ovf_U2_Un: ConvertInteger(code, 16, true); return;
+                    case Code.Conv_I4: case Code.Conv_Ovf_I4: case Code.Conv_Ovf_I4_Un: ConvertInteger(code, 32, false); return;
+                    case Code.Conv_U4: case Code.Conv_Ovf_U4: case Code.Conv_Ovf_U4_Un: ConvertInteger(code, 32, true); return;
+                    case Code.Conv_I8: case Code.Conv_Ovf_I8: case Code.Conv_Ovf_I8_Un: ConvertInteger(code, 64, false); return;
+                    case Code.Conv_U8: case Code.Conv_Ovf_U8: case Code.Conv_Ovf_U8_Un: ConvertInteger(code, 64, true); return;
+                    case Code.Conv_I: case Code.Conv_Ovf_I: case Code.Conv_Ovf_I_Un: ConvertInteger(code, IntPtr.Size * 8, false, native: true); return;
+                    case Code.Conv_U: case Code.Conv_Ovf_U: case Code.Conv_Ovf_U_Un: ConvertInteger(code, IntPtr.Size * 8, true, native: true); return;
                     default: throw Invalid($"Unsupported or unsafe IL opcode {code}");
                 }
             }
 
-            private static T Binary<T, U>(Code code, T a, T b)
-                where T : IBinaryInteger<T> where U : IBinaryInteger<U>, IUnsignedNumber<U>
+            private static nint Binary(Code code, nint a, nint b) =>
+                IntPtr.Size == 8 ? (nint)Binary(code, (long)a, (long)b) : Binary(code, (int)a, (int)b);
+
+            private static int Binary(Code code, int a, int b)
             {
-                return code switch
+                unchecked
                 {
-                    Code.Add => a + b,
-                    Code.Sub => a - b,
-                    Code.Mul => a * b,
-                    Code.Add_Ovf => checked(a + b),
-                    Code.Sub_Ovf => checked(a - b),
-                    Code.Mul_Ovf => checked(a * b),
-                    Code.Add_Ovf_Un => T.CreateTruncating(checked(U.CreateTruncating(a) + U.CreateTruncating(b))),
-                    Code.Sub_Ovf_Un => T.CreateTruncating(checked(U.CreateTruncating(a) - U.CreateTruncating(b))),
-                    Code.Mul_Ovf_Un => T.CreateTruncating(checked(U.CreateTruncating(a) * U.CreateTruncating(b))),
-                    Code.Div => a / b,
-                    Code.Rem => a % b,
-                    Code.Div_Un => T.CreateTruncating(U.CreateTruncating(a) / U.CreateTruncating(b)),
-                    Code.Rem_Un => T.CreateTruncating(U.CreateTruncating(a) % U.CreateTruncating(b)),
-                    Code.And => a & b,
-                    Code.Or => a | b,
-                    Code.Xor => a ^ b,
-                    Code.Shl => a << int.CreateTruncating(b),
-                    Code.Shr => a >> int.CreateTruncating(b),
-                    Code.Shr_Un => a >>> int.CreateTruncating(b),
-                    _ => throw new VmFaultException($"Invalid integer opcode '{code}'.")
-                };
+                    uint ua = (uint)a, ub = (uint)b;
+                    return code switch
+                    {
+                        Code.Add => a + b,
+                        Code.Sub => a - b,
+                        Code.Mul => a * b,
+                        Code.Add_Ovf => checked(a + b),
+                        Code.Sub_Ovf => checked(a - b),
+                        Code.Mul_Ovf => checked(a * b),
+                        Code.Add_Ovf_Un => (int)checked(ua + ub),
+                        Code.Sub_Ovf_Un => (int)checked(ua - ub),
+                        Code.Mul_Ovf_Un => (int)checked(ua * ub),
+                        Code.Div => a / b,
+                        Code.Rem => a % b,
+                        Code.Div_Un => (int)(ua / ub),
+                        Code.Rem_Un => (int)(ua % ub),
+                        Code.And => a & b,
+                        Code.Or => a | b,
+                        Code.Xor => a ^ b,
+                        Code.Shl => a << (int)b,
+                        Code.Shr => a >> (int)b,
+                        Code.Shr_Un => a >>> (int)b,
+                        _ => throw new VmFaultException($"Invalid integer opcode '{code}'.")
+                    };
+                }
             }
 
-            private void ConvertInteger<T>(Code code) where T : IBinaryInteger<T>
+            private static long Binary(Code code, long a, long b)
+            {
+                unchecked
+                {
+                    ulong ua = (ulong)a, ub = (ulong)b;
+                    return code switch
+                    {
+                        Code.Add => a + b,
+                        Code.Sub => a - b,
+                        Code.Mul => a * b,
+                        Code.Add_Ovf => checked(a + b),
+                        Code.Sub_Ovf => checked(a - b),
+                        Code.Mul_Ovf => checked(a * b),
+                        Code.Add_Ovf_Un => (long)checked(ua + ub),
+                        Code.Sub_Ovf_Un => (long)checked(ua - ub),
+                        Code.Mul_Ovf_Un => (long)checked(ua * ub),
+                        Code.Div => a / b,
+                        Code.Rem => a % b,
+                        Code.Div_Un => (long)(ua / ub),
+                        Code.Rem_Un => (long)(ua % ub),
+                        Code.And => a & b,
+                        Code.Or => a | b,
+                        Code.Xor => a ^ b,
+                        Code.Shl => a << (int)b,
+                        Code.Shr => a >> (int)b,
+                        Code.Shr_Un => a >>> (int)b,
+                        _ => throw new VmFaultException($"Invalid integer opcode '{code}'.")
+                    };
+                }
+            }
+
+            private void ConvertInteger(Code code, int width, bool targetUnsigned, bool native = false)
             {
                 var input = Pop();
                 if (input is string text && code is Code.Conv_I or Code.Conv_U)
@@ -324,42 +361,32 @@ namespace ManagedILInterpreter
                 bool unsigned = code is Code.Conv_U8 or Code.Conv_U or Code.Conv_Ovf_I1_Un or Code.Conv_Ovf_U1_Un
                     or Code.Conv_Ovf_I2_Un or Code.Conv_Ovf_U2_Un or Code.Conv_Ovf_I4_Un or Code.Conv_Ovf_U4_Un
                     or Code.Conv_Ovf_I8_Un or Code.Conv_Ovf_U8_Un or Code.Conv_Ovf_I_Un or Code.Conv_Ovf_U_Un;
-                T result;
+                ulong result;
                 if (input is float or double)
                 {
                     double number = Float(input);
-                    if (!overflow)
-                    {
-                        // The narrow CIL conversions emit a floating-point to integer
-                        // conversion followed by narrowing; generic math saturates earlier.
-                        switch (code)
-                        {
-                            case Code.Conv_I1: stack.Push((int)(sbyte)number); return;
-                            case Code.Conv_U1: stack.Push((int)(byte)number); return;
-                            case Code.Conv_I2: stack.Push((int)(short)number); return;
-                            case Code.Conv_U2: stack.Push((int)(ushort)number); return;
-                        }
-                    }
-                    if (Vm.Profile.MonoCompatibility && code is Code.Conv_U4 or Code.Conv_U8 or Code.Conv_U)
-                    {
-                        bool wide = code == Code.Conv_U8 || code == Code.Conv_U && IntPtr.Size == 8;
-                        result = T.CreateTruncating(MonoUnsignedFloatBits(number, wide));
-                    }
-                    else
-                    {
-                        result = overflow ? T.CreateChecked(number) : T.CreateTruncating(number);
-                    }
-                }
-                else if (unsigned)
-                {
-                    result = overflow ? T.CreateChecked(Unsigned(input)) : T.CreateTruncating(Unsigned(input));
+                    result = Vm.Profile.MonoCompatibility && code is Code.Conv_U4 or Code.Conv_U8 or Code.Conv_U
+                        ? PortableIntegerConversion.FromSigned(MonoUnsignedFloatBits(number, width == 64), width, targetUnsigned, overflow: false)
+                        : PortableIntegerConversion.FromFloat(number, width, targetUnsigned, overflow);
                 }
                 else
                 {
-                    result = overflow ? T.CreateChecked(Bits(input)) : T.CreateTruncating(Bits(input));
+                    result = unsigned
+                        ? PortableIntegerConversion.FromUnsigned(Unsigned(input), width, targetUnsigned, overflow)
+                        : PortableIntegerConversion.FromSigned(Bits(input), width, targetUnsigned, overflow);
                 }
 
-                stack.Push(Normalize(result));
+                unchecked
+                {
+                    if (native)
+                        stack.Push((nint)(long)result);
+                    else if (width == 64)
+                        stack.Push((long)result);
+                    else if (width == 32 || targetUnsigned)
+                        stack.Push((int)result);
+                    else
+                        stack.Push(width == 8 ? (int)(sbyte)result : (int)(short)result);
+                }
             }
 
             // LeanCLR's native Mono conversion narrows signed 64-bit intermediates for U4.

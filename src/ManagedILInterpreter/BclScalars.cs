@@ -78,6 +78,40 @@ namespace ManagedILInterpreter
                 return false;
             }
             IFormatProvider format = NumberFormatProvider(vm, method.Module, provider);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_PRIMITIVE
+            if (owner != "System.Char" && PortablePrimitiveInteger.TryGet(owner, out var portableInteger))
+            {
+                result = ParsePortablePrimitiveValue(vm, portableInteger, source, args[0], styles, format, attempt,
+                    attempt ? (VmReference?)args[^1] : null);
+                return true;
+            }
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_DECIMAL
+            if (owner == "System.Decimal")
+            {
+                result = ParsePortableDecimalValue(vm, source, args[0], styles, format, attempt, attempt ? (VmReference?)args[^1] : null);
+                return true;
+            }
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+            if (owner is "System.Int128" or "System.UInt128")
+            {
+                result = ParsePortableWideIntegerValue(vm, source, args[0], styles, format, owner == "System.Int128", attempt,
+                    attempt ? (VmReference?)args[^1] : null);
+                return true;
+            }
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FLOAT_PARSING
+            if (owner is "System.Half" or "System.Single" or "System.Double")
+            {
+                result = ParsePortableFloatValue(vm, owner, source, args[0], styles, format, attempt, attempt ? (VmReference?)args[^1] : null);
+                return true;
+            }
+#endif
+#if NETSTANDARD2_0
+            if (!big) return false;
+            result = BigIntegerParseValue(vm, source, args[0], styles, format, attempt, attempt ? (VmReference?)args[^1] : null);
+#else
             object Parse<T>() where T : struct, INumberBase<T> =>
                 ParseNumberValue<T>(vm, source, args[0], styles, format, attempt, attempt ? (VmReference?)args[^1] : null);
             result = owner switch
@@ -102,6 +136,7 @@ namespace ManagedILInterpreter
                 "System.Decimal" => Parse<decimal>(),
                 _ => null
             };
+#endif
             return result != null;
         }
 
@@ -181,8 +216,8 @@ namespace ManagedILInterpreter
             {
                 return false;
             }
-            ArgumentNullException.ThrowIfNull(callback, "action");
-            ArgumentOutOfRangeException.ThrowIfNegative(length);
+            PortableHostGuards.ThrowIfNull(callback, "action");
+            PortableHostGuards.ThrowIfNegative(length);
             if (length == 0) { result = string.Empty; return true; }
             if (callback is not BclDelegate writer) return false;
 
@@ -250,7 +285,7 @@ namespace ManagedILInterpreter
                     "System.String System.String::Replace(System.String,System.String)" or
                     "System.String System.String::Replace(System.String,System.String,System.StringComparison)":
                     var oldText = (string?)args[0] ?? throw new ArgumentNullException("oldValue");
-                    ArgumentException.ThrowIfNullOrEmpty(oldText, "oldValue");
+                    PortableHostGuards.ThrowIfNullOrEmpty(oldText, "oldValue");
                     var replacement = (string?)args[1];
                     var mode = args.Length == 3 ? (StringComparison)(int)args[2]! : StringComparison.Ordinal;
                     if (vm.Profile.InvariantGlobalization)
@@ -268,6 +303,10 @@ namespace ManagedILInterpreter
                         StringComparison.CurrentCultureIgnoreCase or StringComparison.InvariantCultureIgnoreCase => CompareOptions.IgnoreCase,
                         _ => throw new ArgumentException("Invalid string comparison.", "comparisonType")
                     };
+#if NETSTANDARD2_0
+                    result = PortableCollation.Replace(target!, oldText, replacement, culture.CompareInfo, options, MaxCollectionLength, vm.Tick,
+                        static () => new VmLimitException("Replacement string exceeds the mod size limit."));
+#else
                     // This upper bound avoids a counting pass for ordinary strings. Cultural matches can
                     // occupy a different number of UTF-16 code units from the search term.
                     if ((long)target!.Length * (1L + (replacement?.Length ?? 0)) > MaxCollectionLength)
@@ -294,6 +333,7 @@ namespace ManagedILInterpreter
                     }
                     result = options is CompareOptions.Ordinal or CompareOptions.OrdinalIgnoreCase ?
                         target.Replace(oldText, replacement, mode) : target.Replace(oldText, replacement, options == CompareOptions.IgnoreCase, culture);
+#endif
                     return true;
                 case "Replace" when args is [char oldChar, char newChar]: result = target!.Replace(oldChar, newChar); return true;
                 default: return false;

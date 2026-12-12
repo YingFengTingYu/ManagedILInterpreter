@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <DefineConstants Condition="'$(FrameTimerProbeTest)' == 'true'">$(DefineConstants);MANAGEDIL_FRAME_TIMER_PROBE_TEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ManagedILInterpreter" Version="$(CorePackageVersion)" />
+    <Compile Include="../Host/Probe.cs" Link="Probe.cs" />
+  </ItemGroup>
+</Project>

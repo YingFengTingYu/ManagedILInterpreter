@@ -1,3 +1,9 @@
+#if MANAGEDIL_PORTABLE_WIDE_STORAGE && !NETSTANDARD2_0
+using Half = ManagedILInterpreter.PortableHalf;
+using Int128 = ManagedILInterpreter.PortableInt128;
+using UInt128 = ManagedILInterpreter.PortableUInt128;
+#endif
+
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -138,7 +144,7 @@ namespace ManagedILInterpreter
         }
 
         private sealed record NamedTypeKey(string Scope, string Name, string Value);
-        private static readonly ConditionalWeakTable<TypeReference, NamedTypeKey> namedTypeKeys = new();
+        private static readonly PortableResettableWeakTable<TypeReference, NamedTypeKey> namedTypeKeys = new();
 
         internal static string TypeKey(TypeReference type)
         {
@@ -249,8 +255,15 @@ namespace ManagedILInterpreter
             return ReferenceEquals(copy, boxed) ? CloneBox(boxed!) : copy;
         }
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+        private static readonly Lazy<System.Reflection.MethodInfo> MemberwiseCloneMethod =
+            new(() => PortableHostReflection.Method(typeof(object), "MemberwiseClone"));
+        private static object CloneBox(object value) =>
+            PortableHostReflection.Invoke(MemberwiseCloneMethod.Value, value)!;
+#else
         [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "MemberwiseClone")]
         private static extern object CloneBox(object value);
+#endif
 
         public object? Copy(object? value)
         {

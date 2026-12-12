@@ -1,3 +1,4 @@
+#if !NETSTANDARD2_0
 using System.Numerics;
 using Mono.Cecil;
 
@@ -132,3 +133,4 @@ namespace ManagedILInterpreter
         }
     }
 }
+#endif

@@ -1,13 +1,32 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using ManagedILInterpreter;
 
+if (Environment.GetEnvironmentVariable("SHOP_EXPECT_PORTABLE_ASSET") is { Length: > 0 } expectedAsset)
+{
+    var assembly = typeof(IlPackage).Assembly;
+    const string expectedTarget = ".NETStandard,Version=v2.0";
+    using var sha256 = SHA256.Create();
+    byte[] actualHash = sha256.ComputeHash(File.ReadAllBytes(assembly.Location));
+    byte[] expectedHash = sha256.ComputeHash(File.ReadAllBytes(expectedAsset));
+    if (assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName != expectedTarget ||
+        !actualHash.SequenceEqual(expectedHash))
+        throw new InvalidOperationException("ShopHost did not load the expected packaged netstandard2.0 interpreter.");
+    Console.Error.WriteLine($"Verified {expectedTarget}; SHA-256 {BitConverter.ToString(actualHash).Replace("-", string.Empty)}.");
+}
 if (args.Length < 3) throw new ArgumentException("Pass a package directory, entry DLL and operation (run, save, restock, stock, catalog, members or isolation).");
 var options = new IlSessionOptions { PackageFileSystem = true, SystemInformation = true };
 var limits = new IlLimits(100_000_000, TimeSpan.FromMinutes(3));
 var package = ReadPackage(args[0]);
+#if NETFRAMEWORK
+Console.WriteLine($"{RuntimeInformation.ProcessArchitecture}, {RuntimeInformation.FrameworkDescription}");
+#else
 Console.WriteLine($"{RuntimeInformation.ProcessArchitecture}, dynamic code {RuntimeFeature.IsDynamicCodeSupported}");
+#endif
 try
 {
     if (args[2] == "members")
@@ -70,8 +89,14 @@ catch (Exception error)
 
 IlPackage ReadPackage(string folder)
 {
+#if NETFRAMEWORK
+    string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+    var files = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        .ToDictionary(path => path.Substring(root.Length).Replace('\\', '/'), File.ReadAllBytes);
+#else
     var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
         .ToDictionary(path => Path.GetRelativePath(folder, path).Replace('\\', '/'), File.ReadAllBytes);
+#endif
     return new IlPackage(args[1], files);
 }
 IlSession Open(IlPackage files) => IlSession.Load(options, files, limits);

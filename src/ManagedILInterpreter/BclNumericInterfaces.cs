@@ -29,9 +29,41 @@ namespace ManagedILInterpreter
             return result != null;
         }
 
-        private static object? NumericInterfaceOperation(ManagedVm vm, string? scalar, string name, MethodReference method, object?[] args) =>
-            scalar switch
+        private static object? NumericInterfaceOperation(ManagedVm vm, string? scalar, string name, MethodReference method, object?[] args)
+        {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_PRIMITIVE
+            if (PortablePrimitiveInteger.TryGet(scalar, out var integer))
             {
+                if (name == "IBinaryInteger`1" && method.Name is "ReadBigEndian" or "ReadLittleEndian" or "TryReadBigEndian" or "TryReadLittleEndian")
+                    return ReadPortablePrimitiveInteger(vm, method, args, integer);
+                if (name == "INumberBase`1" && method.Name is "CreateChecked" or "CreateSaturating" or "CreateTruncating")
+                    return CreatePortablePrimitive(vm, integer, method, args[0]);
+                if (name is "IParsable`1" or "ISpanParsable`1" or "IUtf8SpanParsable`1" or "INumberBase`1" &&
+                    method.Name is "Parse" or "TryParse")
+                    return ParsePortablePrimitive(vm, integer, name, method, args);
+                object? value = integer.Invoke(name, method.Name, args);
+                if (value is PortablePrimitiveInteger.Pair pair)
+                    return new GuestTuple(vm, method.ReturnType, TupleFields(method.ReturnType)!, [pair.Quotient, pair.Remainder]);
+                if (value != null) return value;
+            }
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_DECIMAL
+            if (scalar == "System.Decimal")
+                return PortableDecimalInterface(vm, name, method, args);
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FLOAT_PARSING
+            if (scalar is "System.Half" or "System.Single" or "System.Double" &&
+                name is "IParsable`1" or "ISpanParsable`1" or "IUtf8SpanParsable`1" or "INumberBase`1" &&
+                method.Name is "Parse" or "TryParse")
+                return ParsePortableFloatInterface(vm, scalar, name, method, args);
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_IEEE
+            if (scalar is "System.Half" or "System.Single" or "System.Double")
+                return PortableIeeeInterface(vm, scalar, name, method, args);
+#endif
+            return scalar switch
+            {
+#if !NETSTANDARD2_0
                 "System.Byte" => BinaryIntegerInterface<byte>(vm, name, method, args),
                 "System.SByte" => BinaryIntegerInterface<sbyte>(vm, name, method, args),
                 "System.Char" => BinaryIntegerInterface<char>(vm, name, method, args),
@@ -41,17 +73,146 @@ namespace ManagedILInterpreter
                 "System.UInt32" => BinaryIntegerInterface<uint>(vm, name, method, args),
                 "System.Int64" => BinaryIntegerInterface<long>(vm, name, method, args),
                 "System.UInt64" => BinaryIntegerInterface<ulong>(vm, name, method, args),
-                "System.Int128" => BinaryIntegerInterface<Int128>(vm, name, method, args),
-                "System.UInt128" => BinaryIntegerInterface<UInt128>(vm, name, method, args),
                 "System.IntPtr" => BinaryIntegerInterface<nint>(vm, name, method, args),
                 "System.UIntPtr" => BinaryIntegerInterface<nuint>(vm, name, method, args),
+#endif
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                "System.Int128" => PortableSignedIntegerInterface(vm, name, method, args),
+                "System.UInt128" => PortableUnsignedIntegerInterface(vm, name, method, args),
+#else
+#if MANAGEDIL_PORTABLE_INT128
+                "System.Int128" when name == "IAdditionOperators`3" &&
+                    method.Name is "op_Addition" or "op_CheckedAddition" =>
+                    AddPortableInt128(NumberArgument<Int128>(args[0]), NumberArgument<Int128>(args[1]),
+                        method.Name == "op_CheckedAddition"),
+#endif
+                "System.Int128" => BinaryIntegerInterface<Int128>(vm, name, method, args),
+                "System.UInt128" => BinaryIntegerInterface<UInt128>(vm, name, method, args),
+#endif
+#if !NETSTANDARD2_0
                 "System.Half" => Ieee754Interface<Half>(vm, name, method, args),
                 "System.Single" => Ieee754Interface<float>(vm, name, method, args),
                 "System.Double" => Ieee754Interface<double>(vm, name, method, args),
                 "System.Decimal" => FloatingPointInterface<decimal>(vm, name, method, args),
+#endif
                 BigIntegerName => BigIntegerInterface(vm, name, method, args),
                 _ => null
             };
+        }
+
+        private static object ParsePortablePrimitive(ManagedVm vm, PortablePrimitiveInteger integer, string contract,
+            MethodReference method, object?[] args)
+        {
+            bool hasStyles = contract == "INumberBase`1";
+            System.Globalization.NumberStyles? styles = hasStyles ? (System.Globalization.NumberStyles)(int)args[1]! : null;
+            bool attempt = method.Name == "TryParse";
+            var provider = NumberFormatProvider(vm, method.Module, args[hasStyles ? 2 : 1]);
+            return ParsePortablePrimitiveValue(vm, integer, method.Parameters[0].ParameterType, args[0], styles, provider, attempt,
+                attempt ? (VmReference?)args[^1] : null);
+        }
+
+        private static object ParsePortablePrimitiveValue(ManagedVm vm, PortablePrimitiveInteger integer, TypeReference source, object? input,
+            System.Globalization.NumberStyles? styles, IFormatProvider provider, bool attempt, VmReference? destination)
+        {
+            object value;
+            bool success;
+            switch (input)
+            {
+                case string or null when source.MetadataType == MetadataType.String:
+                    var text = (string?)input;
+                    if (text != null)
+                    {
+                        vm.ChargeBlock(text.Length);
+                        text = (string)vm.PublishString(text)!;
+                    }
+                    success = integer.ParseText(text, styles, provider, attempt, out value);
+                    break;
+                case BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Char } chars when Matches(chars.Type, source):
+                    success = integer.ParseText(new string(SpanInput<char>(vm, chars)), styles, provider, attempt, out value);
+                    break;
+                case BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Byte } bytes when Matches(bytes.Type, source):
+                    success = integer.ParseUtf8(SpanInput<byte>(vm, bytes), styles, provider, attempt, out value);
+                    break;
+                default: throw new VmFaultException("Expected text matching the numeric parse interface.");
+            }
+            if (!attempt) return value;
+            (destination ?? throw new NullReferenceException()).Value = value;
+            return success;
+        }
+
+        private static object? CreatePortablePrimitive(ManagedVm vm, PortablePrimitiveInteger target,
+            MethodReference method, object? argument)
+        {
+            if (method is not GenericInstanceMethod { GenericArguments.Count: 1 } generic)
+                return null;
+            var source = generic.GenericArguments[0];
+            if (vm.FindGuestType(source) != null)
+                return CreateNumberFromGuest(vm, method, source, argument);
+
+            string? scalar = NumericScalar(source);
+            if (argument is BigInteger big && scalar == BigIntegerName)
+                ChargeBigIntegerValue(vm, big);
+            return target.Create(scalar, method.Name, PortableScalarInput(scalar, argument));
+        }
+
+        private static object? PortableScalarInput(string? scalar, object? argument)
+        {
+#if !NETSTANDARD2_0
+            if (scalar == "System.Int128" && argument is Int128 signed)
+                argument = new PortableInt128(unchecked((ulong)(signed >> 64)), unchecked((ulong)signed));
+            if (scalar == "System.UInt128" && argument is UInt128 unsigned)
+                argument = new PortableUInt128((ulong)(unsigned >> 64), unchecked((ulong)unsigned));
+            if (scalar == "System.Half" && argument is Half half)
+                argument = PortableHalf.FromBits(BitConverter.HalfToUInt16Bits(half));
+#endif
+            return argument;
+        }
+
+        private static object ReadPortablePrimitiveInteger(ManagedVm vm, MethodReference method, object?[] args, PortablePrimitiveInteger integer)
+        {
+            bool big = method.Name is "ReadBigEndian" or "TryReadBigEndian";
+            ReadOnlySpan<byte> source;
+            bool sourceUnsigned;
+            bool attempt = false;
+            if (method.Parameters[0].ParameterType is ArrayType)
+            {
+                var bytes = (byte[]?)args[0];
+                source = args.Length == 3 ? bytes.AsSpan((int)args[1]!) : bytes.AsSpan();
+                sourceUnsigned = (bool)args[^1]!;
+                vm.ChargeBlock(source.Length);
+            }
+            else
+            {
+                if (args[0] is not BclSpan { ReadOnly: true, Element.MetadataType: MetadataType.Byte } span ||
+                    !Matches(span.Type, method.Parameters[0].ParameterType))
+                    throw new VmFaultException("Expected a matching byte span for a binary integer interface call.");
+                source = SpanInput<byte>(vm, span);
+                sourceUnsigned = (bool)args[1]!;
+                attempt = args.Length == 3;
+            }
+
+            bool success = integer.TryRead(source, big, sourceUnsigned, out object value);
+            if (attempt)
+            {
+                (args[2] as VmReference ?? throw new NullReferenceException()).Value = value;
+                return success;
+            }
+            if (!success) throw new OverflowException();
+            return value;
+        }
+
+#if MANAGEDIL_PORTABLE_INT128 && !NETSTANDARD2_0 && !MANAGEDIL_PORTABLE_WIDE_STORAGE
+        // This prototype retains the modern VM's existing scalar representation at
+        // the boundary. Only the operation runs on the portable representation.
+        private static Int128 AddPortableInt128(Int128 left, Int128 right, bool checkOverflow)
+        {
+            var sum = PortableInt128.Add(Split(left), Split(right), checkOverflow);
+            return unchecked((Int128)(((UInt128)sum.High << 64) | sum.Low));
+
+            static PortableInt128 Split(Int128 value) =>
+                new(unchecked((ulong)(value >> 64)), unchecked((ulong)value));
+        }
+#endif
 
         private static bool NumericInterfaceArguments(GenericInstanceType contract, TypeReference scalar, string name) =>
             contract.GenericArguments switch
@@ -75,6 +236,7 @@ namespace ManagedILInterpreter
         private static T NumberArgument<T>(object? value) where T : struct =>
             value is T number ? number : throw new VmFaultException("Expected a matching scalar for a numeric interface call.");
 
+#if !NETSTANDARD2_0
         private static object? NumberInterface<T>(ManagedVm vm, string contract, MethodReference method, object?[] args)
             where T : struct, INumber<T>
         {
@@ -150,8 +312,10 @@ namespace ManagedILInterpreter
                 ("INumberBase`1", "MultiplyAddEstimate") => T.MultiplyAddEstimate(Arg(0), Arg(1), Arg(2)),
                 ("INumberBase`1", "CreateChecked" or "CreateSaturating" or "CreateTruncating") =>
                     CreateNumber<T>(vm, method, args[0]),
+#if !NETSTANDARD2_0
                 ("IParsable`1" or "ISpanParsable`1" or "IUtf8SpanParsable`1" or "INumberBase`1", "Parse" or "TryParse") =>
                     ParseNumberInterface<T>(vm, contract, method, args),
+#endif
                 // The verified contract limits this to signed scalars, for which negating one is exact.
                 ("ISignedNumber`1", "get_NegativeOne") => -T.One,
                 _ => null
@@ -161,6 +325,27 @@ namespace ManagedILInterpreter
         private static object? MinMaxValue<T>(string name) where T : struct, IMinMaxValue<T> =>
             name switch { "get_MinValue" => T.MinValue, "get_MaxValue" => T.MaxValue, _ => null };
 
+#endif
+
+        private static object? CreateNumberFromGuest(ManagedVm vm, MethodReference method, TypeReference source, object? argument)
+        {
+            // The framework scalar cannot convert an external numeric type in its TryConvertFrom
+            // implementation. INumberBase.Create then asks the source to convert itself.
+            var owner = MakeContract(source, "System.Numerics", "INumberBase`1");
+            if (!vm.IsGuestAssignable(source, owner) || FrameworkInterfaceDefinition(owner) is not { } contract)
+                return null;
+            var member = contract.Methods.Single(m => m.Name == "TryConvertTo" + method.Name["Create".Length..] &&
+                m.IsStatic && m.IsVirtual && m.GenericParameters.Count == 1 && m.Parameters.Count == 2);
+            var target = method.ReturnType;
+            object? converted = vm.Default(target, GenericContext.Empty);
+            var output = new VmReference(() => converted, v => converted = v, target);
+            var call = ReflectedSite(member, owner, [target]);
+            if (vm.Call(call, GenericContext.Empty, null, [argument, output], constrained: source) is not true)
+                throw new NotSupportedException();
+            return converted;
+        }
+
+#if !NETSTANDARD2_0
         private static object? CreateNumber<T>(ManagedVm vm, MethodReference method, object? argument) where T : struct, INumberBase<T>
         {
             if (method is not GenericInstanceMethod { GenericArguments.Count: 1 } generic)
@@ -169,22 +354,7 @@ namespace ManagedILInterpreter
             }
             var source = generic.GenericArguments[0];
             if (vm.FindGuestType(source) != null)
-            {
-                // The framework scalar cannot convert an external numeric type in its TryConvertFrom
-                // implementation. INumberBase.Create then asks the source to convert itself.
-                var owner = MakeContract(source, "System.Numerics", "INumberBase`1");
-                if (!vm.IsGuestAssignable(source, owner) || FrameworkInterfaceDefinition(owner) is not { } contract)
-                    return null;
-                var member = contract.Methods.Single(m => m.Name == "TryConvertTo" + method.Name["Create".Length..] &&
-                    m.IsStatic && m.IsVirtual && m.GenericParameters.Count == 1 && m.Parameters.Count == 2);
-                var target = method.ReturnType;
-                object? converted = vm.Default(target, GenericContext.Empty);
-                var output = new VmReference(() => converted, v => converted = v, target);
-                var call = ReflectedSite(member, owner, [target]);
-                if (vm.Call(call, GenericContext.Empty, null, [argument, output], constrained: source) is not true)
-                    throw new NotSupportedException();
-                return converted;
-            }
+                return CreateNumberFromGuest(vm, method, source, argument);
 
             T Create<TOther>() where TOther : struct, INumberBase<TOther>
             {
@@ -222,6 +392,8 @@ namespace ManagedILInterpreter
             };
         }
 
+#endif
+
         private static object? BigIntegerInterface(ManagedVm vm, string contract, MethodReference method, object?[] args)
         {
             if (contract == "IShiftOperators`3" && args is [BigInteger { IsZero: true }, int])
@@ -233,7 +405,11 @@ namespace ManagedILInterpreter
             {
                 ChargeBigIntegerOperation(vm, method.Name, args);
             }
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+            var result = PortableBigIntegerInterface(vm, contract, method, args);
+#else
             var result = BinaryIntegerInterfaceCore<BigInteger>(vm, contract, method, args);
+#endif
             if (result is BigInteger number) CheckBigIntegerSize(BigIntegerBits(number));
             return result;
         }

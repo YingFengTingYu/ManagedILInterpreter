@@ -56,7 +56,7 @@ internal static partial class ManagedBcl
         }
         if (args.Length == firstOption + 3)
         {
-            ArgumentNullException.ThrowIfNull(args[^1], "scheduler");
+            PortableHostGuards.ThrowIfNull(args[^1], "scheduler");
             if (!ReferenceEquals(args[^1], Services.GetOrCreateValue(vm).Scheduler))
                 throw new PlatformNotSupportedException("The session supports the default task scheduler.");
             options = (TaskCreationOptions)(int)args[^2]!;

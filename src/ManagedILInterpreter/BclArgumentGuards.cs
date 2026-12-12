@@ -41,18 +41,23 @@ namespace ManagedILInterpreter
             };
         }
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BITS
+        private static bool Check<T>(T value, string? parameter, bool includeZero) where T : struct =>
+            PortableArgumentGuard.Check(value, parameter, includeZero);
+#else
         private static bool Check<T>(T value, string? parameter, bool includeZero) where T : INumberBase<T>
         {
             if (includeZero)
             {
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, parameter);
+                PortableHostGuards.ThrowIfNegativeOrZero(value, parameter);
             }
             else
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(value, parameter);
+                PortableHostGuards.ThrowIfNegative(value, parameter);
             }
 
             return true;
         }
+#endif
     }
 }

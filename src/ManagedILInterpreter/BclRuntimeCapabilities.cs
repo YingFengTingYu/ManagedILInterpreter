@@ -5,11 +5,11 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
-        internal bool HasExecutionStack => depth < limits.MaximumCallDepth - 1 && RuntimeHelpers.TryEnsureSufficientExecutionStack();
+        internal bool HasExecutionStack => depth < limits.MaximumCallDepth - 1 && PortableHostUtilities.TryEnsureSufficientExecutionStack();
 
         internal void CheckHostStack()
         {
-            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            if (!PortableHostUtilities.TryEnsureSufficientExecutionStack())
             {
                 throw new VmLimitException($"Managed mod reached the host execution stack limit at guest call depth {depth}.");
             }
@@ -191,7 +191,7 @@ namespace ManagedILInterpreter
                 case ".ctor" when construct && IsThreadDelegateConstructor(method):
                     return false; // TryDelegate constructs the ordinary guest delegate.
                 case ".ctor" when construct:
-                    ArgumentNullException.ThrowIfNull(args[0], "start");
+                    PortableHostGuards.ThrowIfNull(args[0], "start");
                     if (args[0] is not BclDelegate entry || !Matches(entry.Type, method.Parameters[0].ParameterType))
                     {
                         throw new ArgumentException("Expected a guest thread-start delegate.");
@@ -205,20 +205,20 @@ namespace ManagedILInterpreter
                     throw new PlatformNotSupportedException("Thread abort is unavailable in the mod interpreter.");
                 case "Assert": return true; // A detached guest cannot open a host assertion dialog or terminate the player.
                 case "QueueUserWorkItem":
-                    ArgumentNullException.ThrowIfNull(args[0], "callBack");
+                    PortableHostGuards.ThrowIfNull(args[0], "callBack");
                     var callback = (BclDelegate)args[0]!;
                     object? state = args.Length >= 2 ? args[1] : null;
                     vm.EnqueueWork(() => InvokeDelegate(vm, callback, [state]), preferLocal: args.Length == 3 && args[2] is true);
                     result = true;
                     return true;
                 case "IsComObject":
-                    ArgumentNullException.ThrowIfNull(args[0], "o");
+                    PortableHostGuards.ThrowIfNull(args[0], "o");
                     result = false; // The guest value model has no COM object representation.
                     return true;
                 case "GetComObjectData" or "SetComObjectData":
-                    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
-                    ArgumentNullException.ThrowIfNull(args[0], "obj");
-                    ArgumentNullException.ThrowIfNull(args[1], "key");
+                    if (!PortableHostPlatform.IsWindows()) throw new PlatformNotSupportedException();
+                    PortableHostGuards.ThrowIfNull(args[0], "obj");
+                    PortableHostGuards.ThrowIfNull(args[1], "key");
                     throw new ArgumentException("The object's type must be __ComObject or derived from __ComObject.", "obj");
                 case "get_ExceptionState" when target is ThreadAbortException aborted:
                     result = aborted.ExceptionState;

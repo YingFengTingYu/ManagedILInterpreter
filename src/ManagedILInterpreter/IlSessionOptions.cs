@@ -12,4 +12,8 @@ public sealed class IlSessionOptions
 
     /// <summary>Allow guest queries about the host platform and processor.</summary>
     public bool SystemInformation { get; init; }
+#if MANAGEDIL_FRAME_TIMER_PROBE
+    /// <summary>Monotonic milliseconds used only by the opt-in desktop frame-timer experiment.</summary>
+    public Func<long>? FrameClockMilliseconds { get; init; }
+#endif
 }

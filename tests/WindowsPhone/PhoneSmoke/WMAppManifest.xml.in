@@ -1,0 +1,20 @@
+<Deployment xmlns="http://schemas.microsoft.com/windowsphone/2009/deployment" AppPlatformVersion="@OS@">
+  <App xmlns="" ProductID="@ID@" Title="WP7 Reader Probe" RuntimeType="Silverlight"
+       Version="1.0.0.0" Genre="apps.normal" Author="ManagedILInterpreter"
+       Description="Offline reader and frame timer probe" Publisher="ManagedILInterpreter">
+    <IconPath IsRelative="true" IsResource="false">ApplicationIcon.png</IconPath>
+    <Capabilities />
+    <Tasks>
+      <DefaultTask Name="_default" NavigationPage="MainPage.xaml" />
+    </Tasks>
+    <Tokens>
+      <PrimaryToken TokenID="Wp7ReaderProbeToken" TaskName="_default">
+        <TemplateType5>
+          <BackgroundImageURI IsRelative="true" IsResource="false">Background.png</BackgroundImageURI>
+          <Count>0</Count>
+          <Title>WP7 Reader Probe</Title>
+        </TemplateType5>
+      </PrimaryToken>
+    </Tokens>
+  </App>
+</Deployment>

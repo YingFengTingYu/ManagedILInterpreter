@@ -25,11 +25,11 @@ public sealed partial class IlSession : IDisposable
 
     public static IlSession Load(IlSessionOptions options, IlPackage package, IlLimits? limits = null, params IlPackage[] libraries)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(package);
-        ArgumentNullException.ThrowIfNull(libraries);
+        PortableHostGuards.ThrowIfNull(options);
+        PortableHostGuards.ThrowIfNull(package);
+        PortableHostGuards.ThrowIfNull(libraries);
         libraries = (IlPackage[])libraries.Clone();
-        foreach (var library in libraries) ArgumentNullException.ThrowIfNull(library);
+        foreach (var library in libraries) PortableHostGuards.ThrowIfNull(library);
         limits ??= IlLimits.Default;
         var vm = CreateVm(options, package, limits);
         try
@@ -46,7 +46,10 @@ public sealed partial class IlSession : IDisposable
     private static ManagedVm CreateVm(IlSessionOptions options, IlPackage package, IlLimits? limits) =>
         new(package.EntryPoint, limits ?? IlLimits.Default, new RuntimeProfile {
             ValidateOnDemand = options.ValidateOnDemand,
-            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation
+            PackageFileSystem = options.PackageFileSystem, SystemInformation = options.SystemInformation,
+#if MANAGEDIL_FRAME_TIMER_PROBE
+            FrameClockMilliseconds = options.FrameClockMilliseconds,
+#endif
         });
 
     /// <summary>Interpreter budget ticks in the most recent execution, including a failed call.</summary>
@@ -78,7 +81,7 @@ public sealed partial class IlSession : IDisposable
 
     private TypeDefinition EntryType(string name)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
+        PortableHostGuards.ThrowIfNullOrEmpty(name);
         return entry!.Modules.Select(m => m.GetType(name)).FirstOrDefault(t => t != null)
             ?? throw new TypeLoadException($"Type '{name}' was not found in '{entry.Name.Name}'.");
     }
@@ -86,10 +89,10 @@ public sealed partial class IlSession : IDisposable
     private object? InvokeMember(ManagedVm vm, TypeDefinition owner, GuestObject? receiver, string name,
         Type resultType, Type[] parameterTypes, object?[] arguments, bool construct = false, bool awaitTask = false)
     {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-        ArgumentNullException.ThrowIfNull(resultType);
-        ArgumentNullException.ThrowIfNull(parameterTypes);
-        ArgumentNullException.ThrowIfNull(arguments);
+        PortableHostGuards.ThrowIfNullOrEmpty(name);
+        PortableHostGuards.ThrowIfNull(resultType);
+        PortableHostGuards.ThrowIfNull(parameterTypes);
+        PortableHostGuards.ThrowIfNull(arguments);
         if (arguments.Length != parameterTypes.Length)
             throw new ArgumentException("The argument count must match the parameter signature.", nameof(arguments));
         if (resultType != typeof(void) && !BoundaryType(resultType))

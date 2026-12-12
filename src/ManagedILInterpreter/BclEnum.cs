@@ -87,7 +87,7 @@ namespace ManagedILInterpreter
         internal static string EnumText(TypeDefinition definition, object value, string? format)
         {
             var info = enumLayouts.GetValue(definition, static d => new EnumLayout(d));
-            char mode = string.IsNullOrEmpty(format) ? 'G' : format.Length == 1 ? char.ToUpperInvariant(format[0]) : '\0';
+            char mode = string.IsNullOrEmpty(format) ? 'G' : format!.Length == 1 ? char.ToUpperInvariant(format[0]) : '\0';
             ulong bits = info.Bits(value);
             if (mode == 'X')
             {
@@ -145,7 +145,7 @@ namespace ManagedILInterpreter
                     case "ToString":
                         result = EnumText(receiver.Definition, receiver.Value, args.FirstOrDefault() as string); return true;
                     case "HasFlag" when args.Length == 1:
-                        ArgumentNullException.ThrowIfNull(args[0], "flag");
+                        PortableHostGuards.ThrowIfNull(args[0], "flag");
                         if (args[0] is not GuestEnum flag || !Matches(flag.Type, receiver.Type))
                         {
                             throw new ArgumentException("The flag must have the same enum type.");
@@ -201,7 +201,7 @@ namespace ManagedILInterpreter
             {
                 case "GetUnderlyingType": result = new BclType(info.Underlying); return true;
                 case "ToObject" when arguments.Length == 1:
-                    ArgumentNullException.ThrowIfNull(arguments[0], "value");
+                    PortableHostGuards.ThrowIfNull(arguments[0], "value");
                     var input = arguments[0] is GuestEnum item ? item.Value : arguments[0]!;
                     var bits = input is bool flag ? (flag ? 1UL : 0UL) : IntegerBits(input);
                     result = vm.ConvertValue(info.Number(bits), type, GenericContext.Empty);
@@ -218,14 +218,14 @@ namespace ManagedILInterpreter
                     }
                     result = values; return true;
                 case "GetName" when arguments.Length == 1:
-                    ArgumentNullException.ThrowIfNull(arguments[0], "value");
+                    PortableHostGuards.ThrowIfNull(arguments[0], "value");
                     var raw = arguments[0] is GuestEnum named ? named.Value : arguments[0]!;
                     ulong number = IntegerBits(raw);
                     result = info.Fits(number) ? info.Members.FirstOrDefault(m => m.Bits == (number & info.Mask))?.Name : null;
                     return true;
                 case "IsDefined" when arguments.Length == 1:
                 case "Format" when arguments.Length == 2:
-                    ArgumentNullException.ThrowIfNull(arguments[0], "value");
+                    PortableHostGuards.ThrowIfNull(arguments[0], "value");
                     bool formatting = method.Name == "Format";
                     object value = arguments[0]!;
                     if (!formatting && value is string name) { result = info.Members.Any(m => m.Name == name); return true; }
@@ -241,7 +241,7 @@ namespace ManagedILInterpreter
 
                     if (formatting)
                     {
-                        ArgumentNullException.ThrowIfNull(arguments[1], "format");
+                        PortableHostGuards.ThrowIfNull(arguments[1], "format");
                         if (arguments[1] is not string { Length: 1 })
                         {
                             throw new FormatException("Expected a single enum format specifier.");
@@ -281,7 +281,7 @@ namespace ManagedILInterpreter
 
         private static object ParseEnumText(EnumLayout info, string text, bool ignoreCase)
         {
-            if (text.Length > 0 && (char.IsAsciiDigit(text[0]) || text[0] is '+' or '-'))
+            if (text.Length > 0 && (PortableHostUtilities.IsAsciiDigit(text[0]) || text[0] is '+' or '-'))
             {
                 try
                 {

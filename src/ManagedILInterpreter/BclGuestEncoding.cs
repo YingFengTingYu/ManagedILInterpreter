@@ -14,7 +14,7 @@ namespace ManagedILInterpreter
             internal object Decoder { get; set; } = decoder;
         }
 
-        private static readonly ConditionalWeakTable<GuestObject, GuestEncodingSettings> GuestEncodings = new();
+        private static readonly PortableResettableWeakTable<GuestObject, GuestEncodingSettings> GuestEncodings = new();
 
         internal static void CopyEncodingState(GuestObject source, GuestObject clone)
         {
@@ -70,7 +70,7 @@ namespace ManagedILInterpreter
                 "System.Void System.Text.Encoding::.ctor(System.Int32,System.Text.EncoderFallback,System.Text.DecoderFallback)")
             {
                 int codePage = args.Length == 0 ? 0 : (int)args[0]!;
-                ArgumentOutOfRangeException.ThrowIfNegative(codePage);
+                PortableHostGuards.ThrowIfNegative(codePage);
                 object? encoder = args.Length == 3 ? GetEncodingFallback(vm, method, args, 1) : null;
                 object? decoder = args.Length == 3 ? GetEncodingFallback(vm, method, args, 2) : null;
                 GuestEncodings.AddOrUpdate(guest, new GuestEncodingSettings(codePage, encoder ?? EncoderFallback.ReplacementFallback,

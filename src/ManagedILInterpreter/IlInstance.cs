@@ -18,7 +18,7 @@ public sealed class IlInstance : IDisposable
 
 public sealed partial class IlSession
 {
-    private readonly ConditionalWeakTable<IlInstance, GuestObject> instances = new();
+    private readonly PortableResettableWeakTable<IlInstance, GuestObject> instances = new();
 
     public IlInstance CreateInstance(string typeName, Type[] parameterTypes, params object?[] arguments)
     {

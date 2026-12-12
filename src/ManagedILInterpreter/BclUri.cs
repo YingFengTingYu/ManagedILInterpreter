@@ -5,7 +5,7 @@ namespace ManagedILInterpreter
 {
     internal partial class ManagedVm
     {
-        internal readonly Dictionary<IPAddress, ManagedBcl.AddressValue> AddressConstants = new(ReferenceEqualityComparer.Instance);
+        internal readonly Dictionary<IPAddress, ManagedBcl.AddressValue> AddressConstants = new(PortableIdentityComparer.Instance);
     }
 
     internal static partial class ManagedBcl
@@ -36,14 +36,14 @@ namespace ManagedILInterpreter
             }
 
             var scheme = text[..colon];
-            if (!char.IsAsciiLetter(scheme[0]))
+            if (!PortableHostUtilities.IsAsciiLetter(scheme[0]))
             {
                 return;
             }
 
             foreach (var c in scheme)
             {
-                if (!(char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.'))
+                if (!(PortableHostUtilities.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.'))
                 {
                     return;
                 }

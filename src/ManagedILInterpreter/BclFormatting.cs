@@ -192,7 +192,7 @@ namespace ManagedILInterpreter
             }
             else if (argumentCount <= 3 && p.Skip(first + 1).All(parameter => parameter.ParameterType.MetadataType == MetadataType.Object))
             {
-                items = args[(first + 1)..];
+                items = PortableHostCollections.CopyRange(args, (first + 1)..);
             }
             else
             {

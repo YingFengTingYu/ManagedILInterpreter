@@ -1,5 +1,10 @@
 using System.Collections;
 using Mono.Cecil;
+#if NETSTANDARD2_0
+using GuestStackStorage = ManagedILInterpreter.PortableStack<object?>;
+#else
+using GuestStackStorage = System.Collections.Generic.Stack<object?>;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -11,14 +16,14 @@ namespace ManagedILInterpreter
         {
             public TypeReference Type => type;
             public TypeReference Element => type.GenericArguments[0];
-            public readonly Stack<object?> Items = new(capacity);
+            public readonly GuestStackStorage Items = new(capacity);
         }
 
         private sealed class StackCursor(TypeReference type, GenericStack stack, bool emptyInterface) : IFrameworkValue
         {
             public TypeReference Type => type;
             public TypeReference Element => stack.Element;
-            private Stack<object?>.Enumerator cursor = stack.Items.GetEnumerator();
+            private GuestStackStorage.Enumerator cursor = stack.Items.GetEnumerator();
             public bool MoveNext() => !emptyInterface && cursor.MoveNext();
             public object? Current => cursor.Current;
             public void Dispose() => cursor.Dispose();
@@ -32,7 +37,7 @@ namespace ManagedILInterpreter
 
                 IEnumerator boxed = cursor;
                 boxed.Reset();
-                cursor = (Stack<object?>.Enumerator)boxed;
+                cursor = (GuestStackStorage.Enumerator)boxed;
             }
         }
 
@@ -140,7 +145,7 @@ namespace ManagedILInterpreter
             }
             void CopyTo(Array array, int offset)
             {
-                ArgumentOutOfRangeException.ThrowIfNegative(offset);
+                PortableHostGuards.ThrowIfNegative(offset);
                 if (offset > array.Length)
                 {
                     throw new ArgumentOutOfRangeException(nameof(offset));

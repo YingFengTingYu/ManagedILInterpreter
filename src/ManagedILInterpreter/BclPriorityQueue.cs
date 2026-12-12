@@ -1,5 +1,10 @@
 using System.Collections;
 using Mono.Cecil;
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+using HostPriorityQueue = ManagedILInterpreter.Portable.PriorityQueue<object?, object?>;
+#else
+using HostPriorityQueue = System.Collections.Generic.PriorityQueue<object?, object?>;
+#endif
 
 namespace ManagedILInterpreter
 {
@@ -8,12 +13,12 @@ namespace ManagedILInterpreter
         private const string PriorityQueueName = "System.Collections.Generic.PriorityQueue`2";
         private const string PriorityItemsName = PriorityQueueName + "/UnorderedItemsCollection";
 
-        private sealed class GuestPriorityQueue(GenericInstanceType type, GenericInstanceType tuple, PriorityQueue<object?, object?> heap, object comparer) : IFrameworkValue
+        private sealed class GuestPriorityQueue(GenericInstanceType type, GenericInstanceType tuple, HostPriorityQueue heap, object comparer) : IFrameworkValue
         {
             public TypeReference Type => type;
             internal TypeReference Element => type.GenericArguments[0];
             internal TypeReference Priority => type.GenericArguments[1];
-            internal PriorityQueue<object?, object?> Heap => heap;
+            internal HostPriorityQueue Heap => heap;
             internal object Comparer => comparer;
             internal PriorityItems? Items;
 
@@ -29,13 +34,13 @@ namespace ManagedILInterpreter
         {
             public TypeReference Type => type;
             internal GuestPriorityQueue Queue => queue;
-            internal PriorityQueue<object?, object?>.UnorderedItemsCollection.Enumerator Cursor = queue.Heap.UnorderedItems.GetEnumerator();
+            internal HostPriorityQueue.UnorderedItemsCollection.Enumerator Cursor = queue.Heap.UnorderedItems.GetEnumerator();
             internal PriorityCursor Copy() => (PriorityCursor)MemberwiseClone();
             internal void Reset()
             {
                 IEnumerator boxed = Cursor;
                 boxed.Reset();
-                Cursor = (PriorityQueue<object?, object?>.UnorderedItemsCollection.Enumerator)boxed;
+                Cursor = (HostPriorityQueue.UnorderedItemsCollection.Enumerator)boxed;
             }
         }
 
@@ -67,7 +72,7 @@ namespace ManagedILInterpreter
                     GenericArguments = { type.GenericArguments[0], priority }
                 };
                 var order = OrderingComparer(vm, priority, contract, comparer);
-                PriorityQueue<object?, object?> heap;
+                HostPriorityQueue heap;
                 if (inputs == 0)
                 {
                     heap = new(order);
@@ -202,7 +207,7 @@ namespace ManagedILInterpreter
                         throw new ArgumentException("Expected a zero-based vector.");
                     }
 
-                    ArgumentOutOfRangeException.ThrowIfNegative(start);
+                    PortableHostGuards.ThrowIfNegative(start);
                     if (start > array.Length || array.Length - start < view.Queue.Heap.Count)
                     {
                         throw new ArgumentException("The destination array is too small.");

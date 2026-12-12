@@ -14,7 +14,7 @@ namespace ManagedILInterpreter
 
     internal partial class ManagedVm
     {
-        internal static StringComparer EnvironmentKeyComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        internal static StringComparer EnvironmentKeyComparer => PortableHostPlatform.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         internal int ExitCode { get; set; }
         internal string EntryFile { get; private set; } = "";
         private Dictionary<string, string>? variables;
@@ -22,20 +22,20 @@ namespace ManagedILInterpreter
 
         internal bool ReadAppSwitch(string switchName, out bool value)
         {
-            ArgumentException.ThrowIfNullOrEmpty(switchName);
+            PortableHostGuards.ThrowIfNullOrEmpty(switchName);
             value = false;
             return (appSwitches ?? Profile.AppSwitches)?.TryGetValue(switchName, out value) == true;
         }
 
         internal void WriteAppSwitch(string switchName, bool value)
         {
-            ArgumentException.ThrowIfNullOrEmpty(switchName);
-            appSwitches ??= Profile.AppSwitches == null ? new(StringComparer.Ordinal) : new(Profile.AppSwitches, StringComparer.Ordinal);
+            PortableHostGuards.ThrowIfNullOrEmpty(switchName);
+            appSwitches ??= Profile.AppSwitches == null ? new(StringComparer.Ordinal) : PortableHostCollections.CopyDictionary(Profile.AppSwitches, StringComparer.Ordinal);
             appSwitches[switchName] = value;
         }
         internal static void ValidateEnvironmentKey(string key)
         {
-            ArgumentException.ThrowIfNullOrEmpty(key);
+            PortableHostGuards.ThrowIfNullOrEmpty(key);
             if (key.Contains('=') || key.Contains('\0'))
             {
                 throw new ArgumentException("Invalid environment variable name.", nameof(key));
@@ -44,7 +44,7 @@ namespace ManagedILInterpreter
 
         internal string? GetVariable(string key)
         {
-            ArgumentNullException.ThrowIfNull(key);
+            PortableHostGuards.ThrowIfNull(key);
             var entries = variables ?? Profile.Variables;
             return entries != null && entries.TryGetValue(key, out var value) ? value : null;
         }
@@ -52,7 +52,7 @@ namespace ManagedILInterpreter
         internal void SetVariable(string key, string? value)
         {
             ValidateEnvironmentKey(key);
-            variables ??= Profile.Variables == null ? new(EnvironmentKeyComparer) : new(Profile.Variables, EnvironmentKeyComparer);
+            variables ??= Profile.Variables == null ? new(EnvironmentKeyComparer) : PortableHostCollections.CopyDictionary(Profile.Variables, EnvironmentKeyComparer);
             if (value == null)
             {
                 variables.Remove(key);
@@ -211,7 +211,7 @@ namespace ManagedILInterpreter
             "get_Windows" => OSPlatform.Windows,
             "get_Linux" => OSPlatform.Linux,
             "get_OSX" => OSPlatform.OSX,
-            "get_FreeBSD" => OSPlatform.FreeBSD,
+            "get_FreeBSD" => PortableHostPlatform.FreeBSD,
             "Create" => OSPlatform.Create((string)args[0]!),
             "op_Equality" => (OSPlatform)args[0]! == (OSPlatform)args[1]!,
             "op_Inequality" => (OSPlatform)args[0]! != (OSPlatform)args[1]!,

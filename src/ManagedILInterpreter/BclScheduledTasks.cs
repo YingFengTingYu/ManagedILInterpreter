@@ -5,12 +5,12 @@ namespace ManagedILInterpreter;
 
 internal partial class ManagedVm
 {
-    private static readonly Task NeverCompleted = new TaskCompletionSource().Task;
+    private static readonly Task NeverCompleted = new TaskCompletionSource<object?>().Task;
 
     internal void WaitForGuestTimeout(int milliseconds)
     {
         if (milliseconds == 0) return;
-        if (TimeSpan.FromMilliseconds(milliseconds) > limits.MaximumDuration - Stopwatch.GetElapsedTime(started))
+        if (TimeSpan.FromMilliseconds(milliseconds) > limits.MaximumDuration - PortableHostCollections.GetElapsedTime(started))
             throw new VmLimitException($"The task timeout exceeds the remaining execution budget for '{Name}'.");
         NeverCompleted.Wait(milliseconds);
     }

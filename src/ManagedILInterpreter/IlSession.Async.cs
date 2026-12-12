@@ -24,7 +24,11 @@ public sealed partial class IlSession
 
         while (true)
         {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+            await PortableTaskWait.WaitAsync(ready, cancellationToken);
+#else
             await ready.WaitAsync(cancellationToken);
+#endif
             // A timer turn lets browser input, rendering and other sessions make progress.
             await Task.Delay(1, cancellationToken);
             lock (gate)
@@ -50,18 +54,23 @@ public sealed partial class IlSession
 
 internal partial class ManagedVm
 {
-    private TaskCompletionSource? workAvailable;
+    private TaskCompletionSource<object?>? workAvailable;
 
     internal Task WhenWorkAvailable()
     {
         if (continuations.Count != 0) return Task.CompletedTask;
+#if MANAGEDIL_FRAME_TIMER_PROBE
+        // Desktop test only: the async convenience API still has a host Task.
+        // A real legacy caller drives RunPendingWork from the game loop instead.
+        if (frameTimers.HasPending) return Task.Delay(1);
+#endif
         var signal = (workAvailable ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
         return hostTasks.Count == 0 ? signal : Task.WhenAny(hostTasks.Select(work => work.Pending).Append(signal));
     }
 
     internal void SignalWork()
     {
-        workAvailable?.TrySetResult();
+        workAvailable?.TrySetResult(null);
         workAvailable = null;
     }
 }
@@ -77,7 +86,7 @@ internal static partial class ManagedBcl
         catch (RestoredGuestException error)
         {
             vm.PublishExceptionTrace(error.Cause);
-            ExceptionDispatchInfo.Throw(error.Cause);
+            PortableHostGuards.Rethrow(error.Cause);
         }
         return true;
     }

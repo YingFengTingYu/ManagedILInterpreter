@@ -54,7 +54,7 @@ namespace ManagedILInterpreter
                 return vm.MarshaledSize(generic.GenericArguments[0]);
             }
 
-            ArgumentNullException.ThrowIfNull(args[0]);
+            PortableHostGuards.ThrowIfNull(args[0]);
             if (method is not GenericInstanceMethod && method.Parameters[0].ParameterType.FullName == "System.Type")
             {
                 return vm.MarshaledSize(((BclType)args[0]!).Metadata);

@@ -42,7 +42,7 @@ namespace ManagedILInterpreter
             if (method.FullName == "System.Reflection.MethodInfo System.Reflection.RuntimeReflectionExtensions::GetMethodInfo(System.Delegate)" &&
                 !method.HasThis && args.Length == 1)
             {
-                ArgumentNullException.ThrowIfNull(args[0], "del");
+                PortableHostGuards.ThrowIfNull(args[0], "del");
                 if (args[0] is not BclDelegate source) return false;
                 result = DelegateMethod(vm, source);
                 return true;
@@ -132,7 +132,7 @@ namespace ManagedILInterpreter
                 var site = function.InvocationSite;
                 object? receiver = call.Target;
                 var inputs = args;
-                if (call.Binding == DelegateBinding.OpenInstance) { receiver = args[0]; inputs = args[1..]; }
+                if (call.Binding == DelegateBinding.OpenInstance) { receiver = args[0]; inputs = PortableHostCollections.CopyRange(args, 1..); }
                 if (call.Binding == DelegateBinding.ClosedStatic) { receiver = null; inputs = [call.Target, .. args]; }
                 if (transferLast && i == callback.Count - 1)
                 {

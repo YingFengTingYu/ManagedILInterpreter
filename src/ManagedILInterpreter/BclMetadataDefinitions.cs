@@ -24,7 +24,7 @@ namespace ManagedILInterpreter
                     // An override in package IL has already been considered by virtual dispatch.
                     throw new NotImplementedException();
                 }
-                ArgumentNullException.ThrowIfNull(args[0], "other");
+                PortableHostGuards.ThrowIfNull(args[0], "other");
                 result = MemberDefinitionKey(vm, site.Module, target) is { } key &&
                     MemberDefinitionKey(vm, site.Module, args[0]) == key;
                 return true;

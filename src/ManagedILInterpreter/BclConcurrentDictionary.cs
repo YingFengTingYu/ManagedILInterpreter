@@ -76,7 +76,7 @@ namespace ManagedILInterpreter
                     int concurrencyLevel = (int)args[0]!;
                     if (concurrencyLevel <= 0 && concurrencyLevel != -1) throw new ArgumentOutOfRangeException(nameof(concurrencyLevel));
                     int capacity = (int)args[1]!;
-                    ArgumentOutOfRangeException.ThrowIfNegative(capacity);
+                    PortableHostGuards.ThrowIfNegative(capacity);
                     CheckLength(capacity);
                     var equality = args.Length == 3 ? ResolveEqualityComparer(vm, key, site.Parameters[2].ParameterType, args[2]) : new GuestKeyComparer(vm, key);
                     result = new ConcurrentMap(type, equality, capacity);

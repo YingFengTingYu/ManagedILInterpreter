@@ -125,7 +125,11 @@ namespace ManagedILInterpreter
 
         private sealed class GuestJsonBuffer : IBufferWriter<byte>
         {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+            private readonly PortableBufferWriter buffer = new();
+#else
             private readonly ArrayBufferWriter<byte> buffer = new();
+#endif
             public ReadOnlySpan<byte> Written => buffer.WrittenSpan;
 
             public void Advance(int count) => buffer.Advance(count);
@@ -147,7 +151,7 @@ namespace ManagedILInterpreter
         {
             private readonly Utf8JsonWriter writer;
             private readonly JsonNamingPolicy? namingPolicy;
-            private readonly HashSet<object> active = new(ReferenceEqualityComparer.Instance);
+            private readonly HashSet<object> active = new(PortableIdentityComparer.Instance);
 
             public GuestJsonWriter(ManagedVm vm, Utf8JsonWriter writer, JsonNamingPolicy? namingPolicy) : base(vm)
             {

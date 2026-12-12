@@ -1,3 +1,9 @@
+#if MANAGEDIL_PORTABLE_WIDE_STORAGE && !NETSTANDARD2_0
+using Half = ManagedILInterpreter.PortableHalf;
+using Int128 = ManagedILInterpreter.PortableInt128;
+using UInt128 = ManagedILInterpreter.PortableUInt128;
+#endif
+
 using System.Reflection;
 using System.Text;
 using Mono.Cecil;
@@ -214,7 +220,7 @@ namespace ManagedILInterpreter
             if (!method.HasThis && ValidScalarSignature(method) && args.Length == 1 &&
                 method.FullName == "System.Reflection.MethodInfo System.Reflection.RuntimeReflectionExtensions::GetRuntimeBaseDefinition(System.Reflection.MethodInfo)")
             {
-                ArgumentNullException.ThrowIfNull(args[0], "method");
+                PortableHostGuards.ThrowIfNull(args[0], "method");
                 var site = new MethodReference("GetBaseDefinition", method.ReturnType, method.ReturnType) { HasThis = true };
                 result = vm.Call(site, GenericContext.Empty, args[0], [], true);
                 return true;

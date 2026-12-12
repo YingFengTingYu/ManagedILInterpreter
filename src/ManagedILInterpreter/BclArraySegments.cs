@@ -275,7 +275,7 @@ namespace ManagedILInterpreter
                 var original = source.RequireArray();
                 var destinationArray = (Array?)args[0] ?? throw new ArgumentNullException("destinationArray");
                 int destinationIndex = args.Length == 1 ? 0 : (int)args[1]!;
-                ArgumentOutOfRangeException.ThrowIfNegative(destinationIndex);
+                PortableHostGuards.ThrowIfNegative(destinationIndex);
                 if (source.Count > destinationArray.Length - destinationIndex)
                 {
                     throw new ArgumentException("The destination array is too short.", nameof(destinationArray));
@@ -301,13 +301,13 @@ namespace ManagedILInterpreter
 
         private static SegmentView CreateSegment(ManagedVm vm, GenericInstanceType type, Array array, int offset, int count)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(offset);
-            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            PortableHostGuards.ThrowIfNegative(offset);
+            PortableHostGuards.ThrowIfNegative(count);
             if (count > array.Length - offset)
             {
                 throw new ArgumentException("The offset and count exceed the array's length.");
             }
-            if (!array.GetType().IsSZArray || MemoryArrayElement(vm, type.Module, array) is not { } actual ||
+            if (!PortableHostCollections.IsSzArray(array.GetType()) || MemoryArrayElement(vm, type.Module, array) is not { } actual ||
                 !vm.IsGuestAssignable(new ArrayType(actual), new ArrayType(type.GenericArguments[0])))
             {
                 throw new ArrayTypeMismatchException();

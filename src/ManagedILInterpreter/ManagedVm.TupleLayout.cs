@@ -129,7 +129,7 @@ namespace ManagedILInterpreter
                 .ThenByDescending(i => fields[i].IsObjectReference))
             {
                 var field = fields[index];
-                int memberAlignment = field.IsScalar && architecture == Architecture.X86 && !OperatingSystem.IsWindows()
+                int memberAlignment = field.IsScalar && architecture == Architecture.X86 && !PortableHostPlatform.IsWindows()
                     ? Math.Min(field.Alignment, IntPtr.Size)
                     : field.Alignment;
                 end = Align(end, memberAlignment);

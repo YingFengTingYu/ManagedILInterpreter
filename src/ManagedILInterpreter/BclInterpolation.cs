@@ -50,7 +50,7 @@ namespace ManagedILInterpreter
             {
                 var formatter = new ModFormatter(vm, site.Module, args.Length >= 3 ? args[2] : null);
                 formatter.GetFormat(typeof(ICustomFormatter));
-                int estimate = (int)Math.Clamp((long)literalLength + (long)fields * 11, 16, 256);
+                int estimate = (int)PortableHostUtilities.Clamp((long)literalLength + (long)fields * 11, 16, 256);
                 var seed = args.Length == 4 ? (BclSpan)args[3]! : null;
                 var initial = new Interpolation(site.DeclaringType, formatter, seed == null ? new char[estimate] : [], seed, 0);
                 if (construct)

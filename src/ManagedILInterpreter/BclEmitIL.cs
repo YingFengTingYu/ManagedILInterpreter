@@ -297,7 +297,7 @@ namespace ManagedILInterpreter
                     return;
                 }
 
-                if (kind == ExceptionHandlerType.Catch) ArgumentNullException.ThrowIfNull(catchType, "exceptionType");
+                if (kind == ExceptionHandlerType.Catch) PortableHostGuards.ThrowIfNull(catchType, "exceptionType");
                 if (block.Clauses.LastOrDefault()?.Kind is ExceptionHandlerType.Fault or ExceptionHandlerType.Finally ||
                     kind == ExceptionHandlerType.Fault && block.Clauses.Count != 0)
                     throw new InvalidOperationException("There is no matching open exception region.");
@@ -397,7 +397,7 @@ namespace ManagedILInterpreter
                         il.EmitSwitch(vm, op.Value, labels);
                         return true;
                     case "Emit" when args is [EmitOpCode op, var operand]:
-                        ArgumentNullException.ThrowIfNull(operand);
+                        PortableHostGuards.ThrowIfNull(operand);
                         il.Emit(op.Value, operand);
                         return true;
                     case "EmitCall" when args is [EmitOpCode op, BclMethod method, null or Array { Length: 0 }]:

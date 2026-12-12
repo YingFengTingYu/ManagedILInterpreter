@@ -9,7 +9,11 @@ namespace ManagedILInterpreter
         private const long MaxBigIntegerBits = 8L * ManagedVm.MaxBlockBytes;
         private const long MaxBigIntegerWork = 4L * ManagedVm.MaxBlockBytes;
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+        private static long BigIntegerBits(BigInteger value) => PortableBigInteger.GetBitLength(BigInteger.Abs(value));
+#else
         private static long BigIntegerBits(BigInteger value) => BigInteger.Abs(value).GetBitLength();
+#endif
         private static long BigIntegerBytes(long bits) => (bits + 7) / 8;
         private static long BigIntegerLimbs(long bits) => Math.Max(1, (bits + 31) / 32);
 
@@ -148,7 +152,11 @@ namespace ManagedILInterpreter
 
         private static BigInteger BigIntegerPower(ManagedVm vm, BigInteger value, int exponent)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(exponent);
+#if NETSTANDARD2_0
+            PortableArgumentGuard.Check(exponent, nameof(exponent), includeZero: false);
+#else
+            PortableHostGuards.ThrowIfNegative(exponent);
+#endif
             long bits = BigIntegerBits(value);
             CheckBigIntegerSize(bits);
             if (exponent == 0) return BigInteger.One;
@@ -175,7 +183,11 @@ namespace ManagedILInterpreter
 
         private static BigInteger BigIntegerModularPower(ManagedVm vm, BigInteger value, BigInteger exponent, BigInteger modulus)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(exponent.Sign, nameof(exponent));
+#if NETSTANDARD2_0
+            PortableArgumentGuard.Check(exponent.Sign, nameof(exponent), includeZero: false);
+#else
+            PortableHostGuards.ThrowIfNegative(exponent.Sign, nameof(exponent));
+#endif
             if (modulus.IsZero) throw new DivideByZeroException();
 
             long valueBits = BigIntegerBits(value), exponentBits = BigIntegerBits(exponent), modulusBits = BigIntegerBits(modulus);
@@ -326,7 +338,13 @@ namespace ManagedILInterpreter
                 case "get_IsOne": return value.IsOne;
                 case "get_IsZero": return value.IsZero;
                 case "get_Sign": return value.Sign;
-                case "GetBitLength": return value.GetBitLength();
+                case "GetBitLength":
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                    ChargeBigIntegerValue(vm, value);
+                    return PortableBigInteger.GetBitLength(value);
+#else
+                    return value.GetBitLength();
+#endif
                 case "get_IsPowerOfTwo":
                     ChargeBigIntegerValue(vm, value);
                     return value.IsPowerOfTwo;
@@ -391,24 +409,31 @@ namespace ManagedILInterpreter
                 ("op_OnesComplement", [BigInteger x]) => ~x,
                 ("op_Increment", [BigInteger x]) => ++x,
                 ("op_Decrement", [BigInteger x]) => --x,
-                ("IsEvenInteger", [BigInteger x]) => BigInteger.IsEvenInteger(x),
-                ("IsOddInteger", [BigInteger x]) => BigInteger.IsOddInteger(x),
-                ("IsNegative", [BigInteger x]) => BigInteger.IsNegative(x),
-                ("IsPositive", [BigInteger x]) => BigInteger.IsPositive(x),
-                ("IsPow2", [BigInteger x]) => BigInteger.IsPow2(x),
+                ("IsEvenInteger", [BigInteger x]) => x.IsEven,
+                ("IsOddInteger", [BigInteger x]) => !x.IsEven,
+                ("IsNegative", [BigInteger x]) => x.Sign < 0,
+                ("IsPositive", [BigInteger x]) => x.Sign >= 0,
+                ("IsPow2", [BigInteger x]) => x.IsPowerOfTwo,
                 ("Log", [BigInteger x]) => BigInteger.Log(x),
                 ("Log", [BigInteger x, double logBase]) => BigInteger.Log(x, logBase),
                 ("Log10", [BigInteger x]) => BigInteger.Log10(x),
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                ("Log2", [BigInteger x]) => PortableBigInteger.Log2(x),
+                ("LeadingZeroCount", [BigInteger x]) => PortableBigInteger.LeadingZeroCount(x),
+                ("PopCount", [BigInteger x]) => PortableBigInteger.PopCount(x),
+                ("TrailingZeroCount", [BigInteger x]) => PortableBigInteger.TrailingZeroCount(x),
+#else
                 ("Log2", [BigInteger x]) => BigInteger.Log2(x),
                 ("LeadingZeroCount", [BigInteger x]) => BigInteger.LeadingZeroCount(x),
                 ("PopCount", [BigInteger x]) => BigInteger.PopCount(x),
                 ("TrailingZeroCount", [BigInteger x]) => BigInteger.TrailingZeroCount(x),
+#endif
                 ("Add" or "op_Addition", [BigInteger a, BigInteger b]) => a + b,
                 ("Subtract" or "op_Subtraction", [BigInteger a, BigInteger b]) => a - b,
                 ("Multiply" or "op_Multiply", [BigInteger a, BigInteger b]) => a * b,
                 ("Divide" or "op_Division", [BigInteger a, BigInteger b]) => a / b,
                 ("Remainder" or "op_Modulus", [BigInteger a, BigInteger b]) => a % b,
-                ("DivRem", [BigInteger a, BigInteger b]) => NumericPair(vm, method.ReturnType, BigInteger.DivRem(a, b)),
+                ("DivRem", [BigInteger a, BigInteger b]) => NumericPair(vm, method.ReturnType, PortableBigInteger.DivRem(a, b)),
                 ("DivRem", [BigInteger a, BigInteger b, VmReference or null]) => BigIntegerDivRem(a, b, (VmReference?)args[2]),
                 ("GreatestCommonDivisor", [BigInteger a, BigInteger b]) => BigInteger.GreatestCommonDivisor(a, b),
                 ("op_BitwiseAnd", [BigInteger a, BigInteger b]) => a & b,
@@ -416,18 +441,34 @@ namespace ManagedILInterpreter
                 ("op_ExclusiveOr", [BigInteger a, BigInteger b]) => a ^ b,
                 ("op_LeftShift", [BigInteger x, int count]) => x.IsZero ? x : x << count,
                 ("op_RightShift", [BigInteger x, int count]) => x.IsZero ? x : x >> count,
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+                ("op_UnsignedRightShift", [BigInteger x, int count]) => PortableBigInteger.UnsignedShift(x, count),
+                ("RotateLeft", [BigInteger x, int count]) => PortableBigInteger.Rotate(x, count, right: false),
+                ("RotateRight", [BigInteger x, int count]) => PortableBigInteger.Rotate(x, count, right: true),
+#else
                 ("op_UnsignedRightShift", [BigInteger x, int count]) => x.IsZero ? x : x >>> count,
                 ("RotateLeft", [BigInteger x, int count]) => BigInteger.RotateLeft(x, count),
                 ("RotateRight", [BigInteger x, int count]) => BigInteger.RotateRight(x, count),
+#endif
                 ("Compare", [BigInteger a, BigInteger b]) => BigInteger.Compare(a, b),
-                ("CopySign", [BigInteger x, BigInteger sign]) => BigInteger.CopySign(x, sign),
+                ("CopySign", [BigInteger x, BigInteger sign]) => PortableBigInteger.CopySign(x, sign),
                 ("Min", [BigInteger a, BigInteger b]) => BigInteger.Min(a, b),
                 ("Max", [BigInteger a, BigInteger b]) => BigInteger.Max(a, b),
-                ("MinMagnitude", [BigInteger a, BigInteger b]) => BigInteger.MinMagnitude(a, b),
-                ("MaxMagnitude", [BigInteger a, BigInteger b]) => BigInteger.MaxMagnitude(a, b),
-                ("Clamp", [BigInteger x, BigInteger min, BigInteger max]) => BigInteger.Clamp(x, min, max),
+                ("MinMagnitude", [BigInteger a, BigInteger b]) => PortableBigInteger.Magnitude(a, b, maximum: false),
+                ("MaxMagnitude", [BigInteger a, BigInteger b]) => PortableBigInteger.Magnitude(a, b, maximum: true),
+                ("Clamp", [BigInteger x, BigInteger min, BigInteger max]) => ClampBigInteger(x, min, max),
                 _ => null
             };
+        }
+
+        private static BigInteger ClampBigInteger(BigInteger value, BigInteger min, BigInteger max)
+        {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_BIGINT
+            if (min > max) throw new ArgumentException($"{min} cannot be greater than {max}.");
+            return BigInteger.Min(max, BigInteger.Max(min, value));
+#else
+            return BigInteger.Clamp(value, min, max);
+#endif
         }
 
         private static bool TryBigIntegerComparison(object? left, object? right, out int result)
@@ -459,18 +500,26 @@ namespace ManagedILInterpreter
                 {
                     "System.Byte" => (byte)value,
                     "System.SByte" => (sbyte)value,
-                    "System.Char" => (char)value,
+                    "System.Char" => (char)(ushort)value,
                     "System.Int16" => (short)value,
                     "System.UInt16" => (ushort)value,
                     "System.Int32" => (int)value,
                     "System.UInt32" => (uint)value,
                     "System.Int64" => (long)value,
                     "System.UInt64" => (ulong)value,
+#if NETSTANDARD2_0
+                    "System.Int128" => PortableInt128.Checked(value),
+                    "System.UInt128" => PortableUInt128.Checked(value),
+                    "System.IntPtr" => IntPtr.Size == 4 ? new IntPtr((int)value) : new IntPtr((long)value),
+                    "System.UIntPtr" => UIntPtr.Size == 4 ? new UIntPtr((uint)value) : new UIntPtr((ulong)value),
+                    "System.Half" => (PortableHalf)(double)value,
+#else
                     "System.Int128" => (Int128)value,
                     "System.UInt128" => (UInt128)value,
                     "System.IntPtr" => (nint)value,
                     "System.UIntPtr" => (nuint)value,
                     "System.Half" => (Half)value,
+#endif
                     "System.Single" => (float)value,
                     "System.Double" => (double)value,
                     "System.Decimal" => (decimal)value,
@@ -489,11 +538,19 @@ namespace ManagedILInterpreter
                 uint item => (BigInteger)item,
                 long item => (BigInteger)item,
                 ulong item => (BigInteger)item,
+#if NETSTANDARD2_0
+                PortableInt128 item => item.Value,
+                PortableUInt128 item => item.Value,
+                nint item => new BigInteger((long)item),
+                nuint item => new BigInteger((ulong)item),
+                PortableHalf item => new BigInteger((double)item),
+#else
                 Int128 item => (BigInteger)item,
                 UInt128 item => (BigInteger)item,
                 nint item => (BigInteger)item,
                 nuint item => (BigInteger)item,
                 Half item => (BigInteger)item,
+#endif
                 float item => (BigInteger)item,
                 double item => (BigInteger)item,
                 decimal item => (BigInteger)item,

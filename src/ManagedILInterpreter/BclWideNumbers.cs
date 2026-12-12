@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Globalization;
+using ManagedILInterpreter.PortableScalar;
 using Mono.Cecil;
 
 namespace ManagedILInterpreter
@@ -15,6 +17,15 @@ namespace ManagedILInterpreter
                 !(CapabilityType(method.DeclaringType, "System.Math") || Matches(method.DeclaringType, dividend.ParameterType)) ||
                 TupleFields(method.ReturnType) is not [var quotient, var remainder] ||
                 !Matches(dividend.ParameterType, quotient) || !Matches(quotient, remainder)) return false;
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_PRIMITIVE
+            if (dividend.ParameterType.MetadataType == MetadataType.Char ||
+                !PortablePrimitiveInteger.TryGet(NumericScalar(dividend.ParameterType), out var integer))
+                return false;
+            if (integer.Invoke("IBinaryInteger`1", "DivRem", args) is not PortablePrimitiveInteger.Pair pair)
+                return false;
+            result = new GuestTuple(vm, method.ReturnType, TupleFields(method.ReturnType)!, [pair.Quotient, pair.Remainder]);
+            return true;
+#else
             result = (dividend.ParameterType.MetadataType, args) switch
             {
                 (MetadataType.Byte, [byte x, byte y]) => NumericPair(vm, method.ReturnType, Math.DivRem(x, y)),
@@ -30,6 +41,7 @@ namespace ManagedILInterpreter
                 _ => null
             };
             return result != null;
+#endif
         }
 
         private static bool TryDirectNumberCreation(ManagedVm vm, MethodReference method, object?[] args, out object? result)
@@ -66,7 +78,11 @@ namespace ManagedILInterpreter
                 method.Parameters is [{ ParameterType: var input }] && Matches(input, method.DeclaringType) &&
                 Matches(method.ReturnType, conversion.GenericArguments[0]) && args is [Half half])
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_IEEE
+                result = ConvertPortableFloatToInteger("System.Half", method, PortableScalarInput("System.Half", half)!);
+#else
                 result = ConvertFloatingPointToInteger(method, half);
+#endif
                 return result != null;
             }
 
@@ -97,6 +113,14 @@ namespace ManagedILInterpreter
 
                 return target switch
                 {
+#if !NETSTANDARD2_0 && MANAGEDIL_PORTABLE_WIDE_STORAGE
+                    PortableHalf value when !direct || owner == "System.Half" =>
+                        TryWideNumericInstance(vm, method, value, args, out result),
+                    PortableInt128 value when !direct || owner == "System.Int128" =>
+                        TryWideNumericInstance(vm, method, value, args, out result),
+                    PortableUInt128 value when !direct || owner == "System.UInt128" =>
+                        TryWideNumericInstance(vm, method, value, args, out result),
+#endif
                     Half value when !direct || owner == "System.Half" =>
                         TryWideNumericInstance(vm, method, value, args, out result),
                     Int128 value when !direct || owner == "System.Int128" =>
@@ -136,6 +160,11 @@ namespace ManagedILInterpreter
 
             var scalar = (target, other) switch
             {
+#if !NETSTANDARD2_0 && MANAGEDIL_PORTABLE_WIDE_STORAGE
+                (PortableHalf, PortableHalf) => "System.Half",
+                (PortableInt128, PortableInt128) => "System.Int128",
+                (PortableUInt128, PortableUInt128) => "System.UInt128",
+#endif
                 (Half, Half) => "System.Half",
                 (Int128, Int128) => "System.Int128",
                 (UInt128, UInt128) => "System.UInt128",
@@ -160,7 +189,11 @@ namespace ManagedILInterpreter
         }
 
         private static bool TryWideNumericInstance<T>(ManagedVm vm, MethodReference method, T value, object?[] args, out object? result)
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+            where T : struct, IComparable
+#else
             where T : struct, IComparable, ISpanFormattable, IUtf8SpanFormattable
+#endif
         {
             result = null;
             var p = method.Parameters;
@@ -194,7 +227,11 @@ namespace ManagedILInterpreter
                         result = FormatBigInteger(vm, number, format, provider);
                         return true;
                     }
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                    var text = FormatPortableNumeric(value, format, NumberFormatInfo.GetInstance(provider));
+#else
                     var text = value.ToString(format, provider);
+#endif
                     CheckLength(text.Length);
                     vm.ChargeBlock(text.Length);
                     result = text; return true;
@@ -215,17 +252,29 @@ namespace ManagedILInterpreter
                 vm.ChargeBlock(output.Length);
                 int count;
                 bool success;
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                string text = FormatPortableNumeric(value, format.ToString(), NumberFormatInfo.GetInstance(provider));
+                CheckLength(text.Length);
+#endif
                 if (CapabilityType(output.Element, "System.Char") && method.DeclaringType.FullName != "System.IUtf8SpanFormattable")
                 {
                     var buffer = new char[output.Length];
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                    success = PortableNumericFormatting.TryCopyChars(text, buffer, out count);
+#else
                     success = value.TryFormat(buffer, out count, format, provider);
+#endif
                     if (success) WriteFormattedNumber(vm, output, buffer, count);
                 }
                 else if (CapabilityType(output.Element, "System.Byte") && method.DeclaringType.FullName != "System.ISpanFormattable")
                 {
                     bool preservePrefix = value is BigInteger && method.DeclaringType.FullName == "System.IUtf8SpanFormattable";
                     var buffer = preservePrefix ? SpanInput<byte>(vm, output) : new byte[output.Length];
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                    success = PortableNumericFormatting.TryCopyUtf8(text, buffer, preservePrefix, out count);
+#else
                     success = value.TryFormat(buffer, out count, format, provider);
+#endif
                     if (success) WriteFormattedNumber(vm, output, buffer, count);
                     else if (preservePrefix)
                     {
@@ -247,6 +296,22 @@ namespace ManagedILInterpreter
             return false;
         }
 
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_FORMATTING || MANAGEDIL_PORTABLE_WIDE_STORAGE
+        private static string FormatPortableNumeric(object value, string? format, NumberFormatInfo info) => value switch
+        {
+            PortableHalf half => PortableNumericFormatting.FormatHalf(half, format, info),
+            PortableInt128 signed => PortableNumericFormatting.FormatWide(signed.Value, format, info),
+            PortableUInt128 unsigned => PortableNumericFormatting.FormatWide(unsigned.Value, format, info),
+#if !NETSTANDARD2_0
+            Half half => PortableNumericFormatting.FormatHalf(PortableHalf.FromBits(BitConverter.HalfToUInt16Bits(half)), format, info),
+            Int128 signed => PortableNumericFormatting.FormatWide((BigInteger)signed, format, info),
+            UInt128 unsigned => PortableNumericFormatting.FormatWide((BigInteger)unsigned, format, info),
+#endif
+            BigInteger big => PortableNumericFormatting.FormatBigInteger(big, format, info),
+            _ => throw new VmFaultException("Unexpected scalar for portable formatting.")
+        };
+#endif
+
         private static void WriteFormattedNumber<T>(ManagedVm vm, BclSpan destination, T[] buffer, int count)
         {
             for (int i = 0; i < count; i++)
@@ -258,13 +323,13 @@ namespace ManagedILInterpreter
 
         private static void CheckNumericFormatPrecision(ReadOnlySpan<char> format)
         {
-            if (format.Length < 2 || !char.IsAsciiLetter(format[0]))
+            if (format.Length < 2 || !CharBits.IsAsciiLetter(format[0]))
             {
                 return;
             }
 
             int precision = 0;
-            for (int i = 1; i < format.Length && char.IsAsciiDigit(format[i]); i++)
+            for (int i = 1; i < format.Length && CharBits.IsAsciiDigit(format[i]); i++)
             {
                 precision = precision * 10 + format[i] - '0';
                 if (precision > MaxCollectionLength)

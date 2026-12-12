@@ -45,7 +45,7 @@ namespace ManagedILInterpreter
                 }
                 else
                 {
-                    Array.Fill(bytes, unchecked((byte)Bits(source)));
+                    bytes.AsSpan().Fill(unchecked((byte)Bits(source)));
                 }
 
                 Vm.AsPointer(destination).Access(bytes, true);

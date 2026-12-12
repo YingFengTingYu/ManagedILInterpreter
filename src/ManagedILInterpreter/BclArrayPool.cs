@@ -33,7 +33,7 @@ namespace ManagedILInterpreter
             internal TypeReference Element => type.GenericArguments[0];
             internal ArrayPools Owner => owner;
             internal readonly Dictionary<int, Array> Cached = [];
-            internal readonly ConditionalWeakTable<Array, ArrayPoolLoan> Loans = new();
+            internal readonly PortableResettableWeakTable<Array, ArrayPoolLoan> Loans = new();
             internal int? ElementBytes;
         }
 
@@ -159,7 +159,7 @@ namespace ManagedILInterpreter
 
         private static Array RentArray(ManagedVm vm, GuestArrayPool pool, int minimumLength)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(minimumLength);
+            PortableHostGuards.ThrowIfNegative(minimumLength);
             if (minimumLength == 0) return vm.EmptyArray(pool.Element, GenericContext.Empty);
 
             int elementBytes = pool.ElementBytes ??= PoolElementBytes(vm, pool.Element);
@@ -187,7 +187,7 @@ namespace ManagedILInterpreter
 
         private static void ReturnArray(ManagedVm vm, GuestArrayPool pool, Array? array, bool clearArray)
         {
-            ArgumentNullException.ThrowIfNull(array);
+            PortableHostGuards.ThrowIfNull(array);
             if (array.Rank != 1 || array.GetLowerBound(0) != 0 || vm.ArrayElementType(array) is not { } element ||
                 !vm.IsGuestAssignable(new ArrayType(element), new ArrayType(pool.Element)))
             {

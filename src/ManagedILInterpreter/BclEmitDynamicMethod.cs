@@ -108,7 +108,7 @@ namespace ManagedILInterpreter
             {
                 if (site.Parameters[scopeAt].ParameterType.FullName == "System.Type")
                 {
-                    ArgumentNullException.ThrowIfNull(args[scopeAt], "owner");
+                    PortableHostGuards.ThrowIfNull(args[scopeAt], "owner");
                     var type = (args[scopeAt] as BclType)?.Metadata;
                     var definition = type == null ? null : vm.FindGuestType(type) ?? FrameworkTypeDefinition(type);
                     if (definition == null || type is TypeSpecification and not GenericInstanceType || IsOpen(vm, type!) || definition.IsInterface)
@@ -120,7 +120,7 @@ namespace ManagedILInterpreter
                 }
                 else
                 {
-                    ArgumentNullException.ThrowIfNull(args[scopeAt], "m");
+                    PortableHostGuards.ThrowIfNull(args[scopeAt], "m");
                     module = (args[scopeAt] as GuestModule)?.Definition ?? throw new ArgumentException("Invalid module.", "m");
                 }
             }

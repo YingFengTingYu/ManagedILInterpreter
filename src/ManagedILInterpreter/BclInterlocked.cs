@@ -86,7 +86,7 @@ namespace ManagedILInterpreter
 
         private static bool AtomicEquals(object? left, object? right, TypeReference type) => (left, right) switch
         {
-            (float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b),
+            (float a, float b) => PortableBitConverter.SingleToInt32Bits(a) == PortableBitConverter.SingleToInt32Bits(b),
             (double a, double b) => BitConverter.DoubleToInt64Bits(a) == BitConverter.DoubleToInt64Bits(b),
             _ => type.IsValueType ? Equals(left, right) : ReferenceEquals(left, right)
         };

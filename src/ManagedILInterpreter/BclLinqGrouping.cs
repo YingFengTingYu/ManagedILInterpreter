@@ -16,7 +16,7 @@ namespace ManagedILInterpreter
 
         private static BclDelegate Selector(object? callback, string name)
         {
-            ArgumentNullException.ThrowIfNull(callback, name);
+            PortableHostGuards.ThrowIfNull(callback, name);
             return callback as BclDelegate ?? throw new InvalidCastException("Expected a managed query selector.");
         }
 

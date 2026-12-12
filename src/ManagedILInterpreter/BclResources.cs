@@ -43,7 +43,7 @@ namespace ManagedILInterpreter
                     name = name == null ? declared.Namespace : declared.Namespace + "." + name;
                 }
             }
-            ArgumentException.ThrowIfNullOrEmpty(name);
+            PortableHostGuards.ThrowIfNullOrEmpty(name);
             if (receiver is not GuestAssembly assembly || IsFrameworkModule(assembly.Definition.MainModule))
             {
                 return true;

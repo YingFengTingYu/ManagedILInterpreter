@@ -4,6 +4,7 @@ param(
     [string]$NuGet = $(if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME ".nuget/packages" }),
     [string]$InterpreterProject = (Join-Path $PSScriptRoot "../../src/ManagedILInterpreter/ManagedILInterpreter.csproj"),
     [string]$Snapshot,
+    [switch]$Portable,
     [ValidateSet("all", "guards", "address", "binary", "vector", "drop", "tracks", "race")]
     [string]$Case = "all",
     [ValidateRange(0,2660)][int]$Ticks = 5
@@ -38,8 +39,9 @@ Write-Host "Snapshot $stage"
 Get-FileHash -LiteralPath "$stage/WindEngine.dll","$stage/Flipside.Game.dll" | ForEach-Object {
     Write-Host "$([IO.Path]::GetFileName($_.Path)) $($_.Hash)"
 }
-$output = Join-Path $work "runner"
-dotnet build "$PSScriptRoot/Host/HeadlessHost.csproj" -c Release "-p:CoreInput=$stage" "-p:InterpreterProject=$InterpreterProject" -o $output
+$targetName = if ($Portable) { "netstandard2.0" } else { "net10.0" }
+$output = Join-Path $work "runner-$targetName"
+dotnet build "$PSScriptRoot/Host/HeadlessHost.csproj" -c Release "-p:CoreInput=$stage" "-p:InterpreterProject=$InterpreterProject" "-p:PortableBuildProbe=$($Portable.IsPresent)" -o $output
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-dotnet "$output/HeadlessHost.dll" $stage $Case.ToLowerInvariant() $Ticks
+dotnet "$output/HeadlessHost.dll" $stage $Case.ToLowerInvariant() $Ticks $targetName
 exit $LASTEXITCODE

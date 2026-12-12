@@ -1,3 +1,9 @@
+#if MANAGEDIL_PORTABLE_WIDE_STORAGE && !NETSTANDARD2_0
+using Half = ManagedILInterpreter.PortableHalf;
+using Int128 = ManagedILInterpreter.PortableInt128;
+using UInt128 = ManagedILInterpreter.PortableUInt128;
+#endif
+
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -527,22 +533,36 @@ namespace ManagedILInterpreter
             }
             if (value is Half half && IsFrameworkStorage(type, "System.Half"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes, half.Bits);
+#else
                 BinaryPrimitives.WriteUInt16LittleEndian(bytes, BitConverter.HalfToUInt16Bits(half));
+#endif
                 return bytes;
             }
             if (value is Int128 signed && IsFrameworkStorage(type, "System.Int128"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes, signed.Low);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), signed.High);
+#else
                 BinaryPrimitives.WriteInt128LittleEndian(bytes, signed);
+#endif
                 return bytes;
             }
             if (value is UInt128 unsigned && IsFrameworkStorage(type, "System.UInt128"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes, unsigned.Low);
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), unsigned.High);
+#else
                 BinaryPrimitives.WriteUInt128LittleEndian(bytes, unsigned);
+#endif
                 return bytes;
             }
             if (IsDecimalStorage(type) && value is decimal number)
             {
-                var raw = Unsafe.BitCast<decimal, DecimalBits>(number);
+                var raw = PortableHostBits.BitCast<decimal, DecimalBits>(number);
                 BinaryPrimitives.WriteInt32LittleEndian(bytes, raw.Flags);
                 BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), raw.High);
                 BinaryPrimitives.WriteUInt64LittleEndian(bytes.AsSpan(8), raw.Low);
@@ -556,7 +576,7 @@ namespace ManagedILInterpreter
             if (value is DateTime date && IsFrameworkStorage(type, "System.DateTime"))
             {
                 // The high bits encode DateTimeKind and the ambiguous local time flag.
-                BinaryPrimitives.WriteUInt64LittleEndian(bytes, Unsafe.BitCast<DateTime, ulong>(date));
+                BinaryPrimitives.WriteUInt64LittleEndian(bytes, PortableHostBits.BitCast<DateTime, ulong>(date));
                 return bytes;
             }
             if (value is DateTimeOffset && IsFrameworkStorage(type, "System.DateTimeOffset"))
@@ -564,7 +584,7 @@ namespace ManagedILInterpreter
                 // A by-value struct copy can discard padding under NativeAOT. Read the bytes
                 // of the boxed VM slot in place, including padding modified by an aliased span.
                 ref var dateOffset = ref Unsafe.Unbox<DateTimeOffset>(value);
-                MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref dateOffset, 1)).CopyTo(bytes);
+                PortableHostBits.CopyInstanceBytes(ref dateOffset, bytes);
                 return bytes;
             }
             if (value is TimeSpan duration && IsFrameworkStorage(type, "System.TimeSpan"))
@@ -574,7 +594,7 @@ namespace ManagedILInterpreter
             }
             if (value is Index index && IsFrameworkStorage(type, "System.Index"))
             {
-                BinaryPrimitives.WriteInt32LittleEndian(bytes, Unsafe.BitCast<Index, int>(index));
+                BinaryPrimitives.WriteInt32LittleEndian(bytes, PortableHostBits.BitCast<Index, int>(index));
                 return bytes;
             }
             if (value is Range range && IsFrameworkStorage(type, "System.Range"))
@@ -585,12 +605,12 @@ namespace ManagedILInterpreter
             }
             if (value is Rune rune && IsFrameworkStorage(type, "System.Text.Rune"))
             {
-                BinaryPrimitives.WriteInt32LittleEndian(bytes, Unsafe.BitCast<Rune, int>(rune));
+                BinaryPrimitives.WriteInt32LittleEndian(bytes, rune.Value);
                 return bytes;
             }
             long bits = value switch
             {
-                float f => BitConverter.SingleToInt32Bits(f),
+                float f => PortableBitConverter.SingleToInt32Bits(f),
                 GuestArgumentHandle handle when ManagedBcl.IsArgumentHandle(type) => (long)handle.Cookie,
                 double d => BitConverter.DoubleToInt64Bits(d),
                 VmFunction or VmReference or VmPointer => throw new VmFaultException("Cannot serialize a managed address."),
@@ -607,7 +627,7 @@ namespace ManagedILInterpreter
             return bytes;
 
             static void WriteIndex(Span<byte> target, Index index) =>
-                BinaryPrimitives.WriteInt32LittleEndian(target, Unsafe.BitCast<Index, int>(index));
+                BinaryPrimitives.WriteInt32LittleEndian(target, PortableHostBits.BitCast<Index, int>(index));
         }
 
         internal object? Decode(ReadOnlySpan<byte> bytes, TypeReference type)
@@ -623,37 +643,49 @@ namespace ManagedILInterpreter
             }
             if (IsFrameworkStorage(type, "System.Half"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                return Half.FromBits(BinaryPrimitives.ReadUInt16LittleEndian(bytes));
+#else
                 return BitConverter.UInt16BitsToHalf(BinaryPrimitives.ReadUInt16LittleEndian(bytes));
+#endif
             }
             if (IsFrameworkStorage(type, "System.Int128"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                return new Int128(BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]), BinaryPrimitives.ReadUInt64LittleEndian(bytes));
+#else
                 return BinaryPrimitives.ReadInt128LittleEndian(bytes);
+#endif
             }
             if (IsFrameworkStorage(type, "System.UInt128"))
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_WIDE_STORAGE
+                return new UInt128(BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]), BinaryPrimitives.ReadUInt64LittleEndian(bytes));
+#else
                 return BinaryPrimitives.ReadUInt128LittleEndian(bytes);
+#endif
             }
             if (IsDecimalStorage(type))
             {
                 // Byte writes may temporarily set reserved flag bits. Preserve those bits in the view.
                 var raw = new DecimalBits(BinaryPrimitives.ReadInt32LittleEndian(bytes),
                     BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]), BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]));
-                return Unsafe.BitCast<DecimalBits, decimal>(raw);
+                return PortableHostBits.BitCast<DecimalBits, decimal>(raw);
             }
             if (IsFrameworkStorage(type, "System.Guid"))
             {
-                return new Guid(bytes);
+                return PortableHostTextIO.NewGuid(bytes);
             }
             if (IsFrameworkStorage(type, "System.DateTimeOffset"))
             {
                 object boxed = default(DateTimeOffset);
                 ref var dateOffset = ref Unsafe.Unbox<DateTimeOffset>(boxed);
-                bytes.CopyTo(MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref dateOffset, 1)));
+                PortableHostBits.ReplaceInstanceBytes(ref dateOffset, bytes);
                 return boxed;
             }
             if (IsFrameworkStorage(type, "System.DateTime"))
             {
-                return Unsafe.BitCast<ulong, DateTime>(BinaryPrimitives.ReadUInt64LittleEndian(bytes));
+                return PortableHostBits.BitCast<ulong, DateTime>(BinaryPrimitives.ReadUInt64LittleEndian(bytes));
             }
             if (IsFrameworkStorage(type, "System.TimeSpan"))
             {
@@ -669,7 +701,13 @@ namespace ManagedILInterpreter
             }
             if (IsFrameworkStorage(type, "System.Text.Rune"))
             {
-                return Unsafe.BitCast<int, Rune>(BinaryPrimitives.ReadInt32LittleEndian(bytes));
+                int rawRune = BinaryPrimitives.ReadInt32LittleEndian(bytes);
+#if NETSTANDARD2_0
+                // Memory reads preserve all raw bits, even a guest-written invalid scalar.
+                return Unsafe.As<int, Rune>(ref rawRune);
+#else
+                return PortableHostBits.BitCast<int, Rune>(rawRune);
+#endif
             }
             if (InlineShape(type) is { } inline)
             {
@@ -700,12 +738,12 @@ namespace ManagedILInterpreter
             return type.MetadataType switch
             {
                 MetadataType.ValueType when ManagedBcl.IsArgumentHandle(type) => new GuestArgumentHandle((nint)bits),
-                MetadataType.Single => BitConverter.Int32BitsToSingle((int)bits),
+                MetadataType.Single => PortableBitConverter.Int32BitsToSingle((int)bits),
                 MetadataType.Double => BitConverter.Int64BitsToDouble(bits),
                 _ => ConvertValue(bits, type, GenericContext.Empty)
             };
 
-            static Index ReadIndex(ReadOnlySpan<byte> raw) => Unsafe.BitCast<int, Index>(BinaryPrimitives.ReadInt32LittleEndian(raw));
+            static Index ReadIndex(ReadOnlySpan<byte> raw) => PortableHostBits.BitCast<int, Index>(BinaryPrimitives.ReadInt32LittleEndian(raw));
         }
 
         private object? DecodeNullablePayload(ReadOnlySpan<byte> bytes, NullableLayout nullable) =>

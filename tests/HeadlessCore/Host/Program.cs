@@ -1,6 +1,12 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.Versioning;
 using ManagedILInterpreter;
 
+var implementation = typeof(IlSession).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()?.FrameworkName;
+if (implementation != (args[3] == "netstandard2.0" ? ".NETStandard,Version=v2.0" : ".NETCoreApp,Version=v10.0"))
+    throw new InvalidOperationException($"Expected {args[3]}, loaded {implementation}");
+Console.WriteLine($"Interpreter {implementation} on {Environment.Version}");
 var root = args[0];
 var files = Directory.GetFiles(root, "*.dll").ToDictionary(p => Path.GetFileName(p), File.ReadAllBytes);
 foreach (var (name, bytes) in files)

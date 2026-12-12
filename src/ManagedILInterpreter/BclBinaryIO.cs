@@ -41,16 +41,28 @@ namespace ManagedILInterpreter
             }
             public override int Read(byte[] buffer, int offset, int count)
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                PortableHostIO.ValidateBufferArguments(buffer, offset, count);
+#else
                 ValidateBufferArguments(buffer, offset, count);
+#endif
                 return Read(buffer.AsSpan(offset, count));
             }
+#if NETSTANDARD2_0
+            public int Read(Span<byte> buffer)
+#else
             public override int Read(Span<byte> buffer)
+#endif
             {
                 if (buffer.Length > ManagedVm.MaxBlockBytes)
                 {
                     throw new VmLimitException("Stream read exceeds the guest block limit.");
                 }
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                int used = PortableHostIO.Read(stream, buffer);
+#else
                 int used = stream.Read(buffer);
+#endif
                 if (remainingReadBytes is { } remaining)
                 {
                     if (used > remaining)
@@ -66,14 +78,26 @@ namespace ManagedILInterpreter
             public override int ReadByte() { vm.Tick(); return stream.ReadByte(); }
             public override void Write(byte[] buffer, int offset, int count)
             {
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                PortableHostIO.ValidateBufferArguments(buffer, offset, count);
+#else
                 ValidateBufferArguments(buffer, offset, count);
+#endif
                 Write(buffer.AsSpan(offset, count));
             }
+#if NETSTANDARD2_0
+            public void Write(ReadOnlySpan<byte> buffer)
+#else
             public override void Write(ReadOnlySpan<byte> buffer)
+#endif
             {
                 if (stream is MemoryStream memory) CheckWrite(memory, buffer.Length);
                 vm.ChargeBlock(buffer.Length);
+#if NETSTANDARD2_0 || MANAGEDIL_PORTABLE_HOST
+                PortableHostIO.Write(stream, buffer);
+#else
                 stream.Write(buffer);
+#endif
             }
             public override void WriteByte(byte value)
             {
@@ -182,7 +206,7 @@ namespace ManagedILInterpreter
             bool write = site.DeclaringType.FullName == BinaryWriterName;
             if (construct && site.Name == ".ctor")
             {
-                ArgumentNullException.ThrowIfNull(args[0], write ? "output" : "input");
+                PortableHostGuards.ThrowIfNull(args[0], write ? "output" : "input");
                 if (args[0] is not MemoryBuffer buffer)
                 {
                     throw new VmFaultException("Binary I/O requires a mod memory stream.");
@@ -204,8 +228,8 @@ namespace ManagedILInterpreter
                     case "get_BaseStream": _ = writer.BaseStream; result = output.Buffer; return true;
                     case "Close": case "Dispose": writer.Dispose(); return true;
                     case "Flush": writer.Flush(); return true;
-                    case "Write7BitEncodedInt": writer.Write7BitEncodedInt((int)args[0]!); return true;
-                    case "Write7BitEncodedInt64": writer.Write7BitEncodedInt64((long)args[0]!); return true;
+                    case "Write7BitEncodedInt": PortableHostTextIO.Write7BitInt(writer, (int)args[0]!); return true;
+                    case "Write7BitEncodedInt64": PortableHostTextIO.Write7BitInt64(writer, (long)args[0]!); return true;
                     case "Write" when args.Length == 3:
                         if (site.Parameters[0].ParameterType.FullName == "System.Byte[]")
                         {
@@ -270,7 +294,7 @@ namespace ManagedILInterpreter
                 case "ReadString":
                     var backing = source.Buffer.Stream;
                     long start = backing.Position;
-                    int byteCount = reader.Read7BitEncodedInt();
+                    int byteCount = PortableHostTextIO.Read7BitInt(reader);
                     if (byteCount > MaxCollectionLength)
                     {
                         throw new VmLimitException("Encoded string exceeds the mod size limit.");
@@ -293,8 +317,8 @@ namespace ManagedILInterpreter
                 case "ReadSingle": result = reader.ReadSingle(); return true;
                 case "ReadDouble": result = reader.ReadDouble(); return true;
                 case "ReadDecimal": result = reader.ReadDecimal(); return true;
-                case "Read7BitEncodedInt": result = reader.Read7BitEncodedInt(); return true;
-                case "Read7BitEncodedInt64": result = reader.Read7BitEncodedInt64(); return true;
+                case "Read7BitEncodedInt": result = PortableHostTextIO.Read7BitInt(reader); return true;
+                case "Read7BitEncodedInt64": result = PortableHostTextIO.Read7BitInt64(reader); return true;
                 default: return false;
             }
         }
